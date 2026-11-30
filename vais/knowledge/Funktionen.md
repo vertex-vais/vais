@@ -13,8 +13,7 @@ tags: [funktionen, features, apex]
 
 ## Bilder
 - Bilder aus Text erstellen
-- Eigene oder erstellte Bilder bearbeiten
-- Angehängte Bilder ansehen und beschreiben
+- Erstellte Bilder bearbeiten
 
 ## Bauen und Programmieren
 - Webseiten, Apps und Spiele bauen (mit Vorschau), danach per Chat ändern
@@ -23,7 +22,7 @@ tags: [funktionen, features, apex]
 - Präsentationen mit „Präsentieren“-Ansicht und Diagramme in Antworten
 
 ## Bedienung
-- Anhänge: Bilder, PDFs, Text- und Code-Dateien (+ im Eingabefeld)
+- Dateien und Bilder hochladen geht im Moment nicht (vorübergehend abgeschaltet). Fragen einfach als Text schreiben.
 - Spracheingabe (Mikrofon), Vorlesen (🔊) und Sprach-Modus wie ein Telefonat
 - Gedächtnis und eigene Anweisungen, siehe [[Konto und Einstellungen]]
 - Inkognito-Chats, Chats teilen, anheften und in Ordner sortieren

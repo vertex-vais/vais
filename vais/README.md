@@ -6,7 +6,7 @@ KI-Modelle kostenlos nutzen und vergleichen. Aktueller Stand:
 - **Chat** in drei Modi: **Battle** (2 anonyme Modelle, Namen erst nach der Abstimmung), **Side by Side** (2 Modelle deiner Wahl), **Direkt** (1 Modell)
 - Antworten nebeneinander (PC) bzw. zum Wischen (Handy), Abstimmen mit „A ist besser“, Unentschieden, Beide schlecht, „B ist besser“
 - **Art der Anfrage** (zweites Menü): Auto, Text, Code (mit Vorschau für erstellte Webseiten), Websuche, **Bild** (Bilder aus Text, kostenlos über Pollinations – ohne Schlüssel; mit `POLLINATIONS_API_KEY` mehr Modelle und Bild-Battles); Video folgt
-- **Anhänge (+)**: Bilder (werden verkleinert, für Modelle mit 👁), **PDFs** (Text wird im Browser ausgelesen, bis ca. 60.000 Zeichen) und Textdateien/Code bis 200 KB; auch per Einfügen oder Drag & Drop
+- **Anhänge (+)** – vorerst aus (wieder an mit `UPLOADS_ENABLED=1`): Bilder (werden verkleinert, für Modelle mit 👁), **PDFs** (Text wird im Browser ausgelesen, bis ca. 60.000 Zeichen) und Textdateien/Code bis 200 KB; auch per Einfügen oder Drag & Drop
 - **Chats teilen**: Link erstellen, den jeder ohne Konto lesen kann (`/s/…`); Teilen jederzeit beendbar, Dateiinhalte werden nicht mitgeteilt
 - **Meine Statistik**: Chats, Fragen, Stimmen, 👍, genutzte Modi, Lieblings- und meistgenutzte Modelle
 - **Seitenleiste** mit gespeichertem Chat-Verlauf (suchen, öffnen, umbenennen, löschen)
@@ -14,7 +14,7 @@ KI-Modelle kostenlos nutzen und vergleichen. Aktueller Stand:
 - **Spracheingabe** (🎙️ neben Senden) und **Vorlesen** (🔊 an jeder Antwort), direkt über den Browser
 - **Einstellungen**: Hell/Dunkel/System, Deutsch/English, Passwort ändern, alle Chats löschen, Konto löschen
 - **Als App installierbar** (PWA) mit eigenem Symbol; schläft der kostenlose Server, erscheint „ApeX wacht auf …“ statt einer leeren Seite
-- **Antworten**: farbiger Code mit Kopier-Knopf, Mathe-Formeln (KaTeX), 3 **Vorschläge für die nächste Frage** unter jeder Antwort, **automatische Chat-Titel**
+- **Antworten**: farbiger Code mit Kopier-Knopf, Mathe-Formeln (KaTeX), **automatische Chat-Titel**
 - **Offline lesen**: die letzten 25 Chats liegen auf dem Gerät und lassen sich ohne Internet öffnen (beim Abmelden gelöscht)
 - **Willkommens-Tour** beim ersten Besuch (in den Einstellungen wiederholbar), sanfte Animationen und kurzes Vibrieren beim Senden/Abstimmen (Android)
 - **Tageslimit pro Nutzer**: jeder hat Punkte pro Tag (Standard 100), jede Antwort kostet Punkte (Antwort 1, Websuche 2, Bild 3, Agent X 4, Premium 5); Verbrauch in „Meine Statistik“ als 0–100 %; keine Antwort → Punkte zurück
@@ -26,7 +26,7 @@ KI-Modelle kostenlos nutzen und vergleichen. Aktueller Stand:
 - **YouTube-Videos** zusammenfassen (Titel über die offizielle Schnittstelle + Websuche), **Stimme, Tempo, Tonhöhe** fürs Vorlesen
 - **Erinnerungen** per Push-Benachrichtigung („Erinnere mich morgen um 8 …“) und **Anmelden mit Google** (mit `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`)
 - **Chats anheften und in Ordner sortieren** (⋯ an jedem Chat), **alle eigenen Daten herunterladen** (Einstellungen → Daten)
-- **Bilder bearbeiten** („Bearbeiten“ an erstellten Bildern oder eigenes Bild anhängen) und **Sprach-Modus** (wie ein Telefonat: zuhören → antworten → vorlesen)
+- **Bilder bearbeiten** („Bearbeiten“ an erstellten Bildern) und **Sprach-Modus** (wie ein Telefonat: zuhören → antworten → vorlesen)
 - **Webseiten veröffentlichen** (🌐 in der Vorschau → eigener Link `/w/…`, läuft abgeschottet mit `CSP sandbox`, im Admin-Bereich moderierbar)
 - **Agent X im Hintergrund**: Verbindung weg oder App zu → er arbeitet weiter und meldet sich per Benachrichtigung; „Stopp“ hält ihn wirklich an
 - **Lange Chats** werden automatisch zusammengefasst statt abzubrechen

@@ -516,7 +516,7 @@ $('.topbar .brand')?.addEventListener('click', (e) => { if (logoTap()) { e.preve
 
 // ── Wischgesten im Chat: nach rechts = Menü, nach links = neuer Chat (abschaltbar) ──
 const swipeOn = () => { try { return localStorage.getItem('vais.swipe') !== 'off'; } catch { return true; } };
-const SWIPE_SKIP = '.table-wrap, pre, .codeblock, .chart, .q-chips, .code-chip, .agent-steps, input, textarea, select, .composer, [contenteditable], .gen-img, .followups, .queue';
+const SWIPE_SKIP = '.table-wrap, pre, .codeblock, .chart, .q-chips, .code-chip, .agent-steps, input, textarea, select, .composer, [contenteditable], .gen-img, .queue';
 let swipe = null;
 el.stage.addEventListener('touchstart', (e) => {
   swipe = null;
@@ -1282,7 +1282,6 @@ async function send() {
   autosize();
   el.vote.hidden = true;
   el.voteResult.hidden = true;
-  clearFollowups();
 
   await runTurn(chat, text, attachments);
 }
@@ -1464,44 +1463,20 @@ $('#improve-btn')?.addEventListener('click', async () => {
   }
 });
 
-// Nach einer Antwort: automatischer Titel (beim ersten Mal) + 3 Vorschläge für die nächste Frage
+// Nach einer Antwort: automatischer Chat-Titel (keine Vorschläge unter der Antwort)
 async function loadExtras(chat, index) {
   const turn = chat.turns[index];
-  if (!turn?.answers.some((a) => a.status === 'done')) return;
+  if (!turn?.answers.some((a) => a.status === 'done') || chat.incognito) return;
   let data;
   try {
     data = await post('/api/chat/extras', { chatId: chat.id, turn: index });
   } catch { return; }
-  if (data.title && !chat.incognito) {
+  if (data.title) {
     const item = historyItems.find((c) => c.id === chat.id);
     if (item) { item.title = data.title; renderHistory(); } else historyDirty = true;
     if (state.chat === chat) el.title.textContent = data.title.length > 40 ? `${data.title.slice(0, 40)}…` : data.title;
   }
-  if (state.chat !== chat || index !== chat.turns.length - 1 || !data.suggestions?.length) return;
-  const node = el.thread.querySelector(`.turn[data-index="${index}"]`);
-  if (!node || node.querySelector('.followups')) return;
-  const box = document.createElement('div');
-  box.className = 'followups';
-  box.setAttribute('role', 'group');
-  box.setAttribute('aria-label', t('Vorschläge für die nächste Frage', 'Suggested follow-ups'));
-  for (const text of data.suggestions) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'followup';
-    b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg><span></span>`;
-    b.querySelector('span').textContent = text;
-    b.addEventListener('click', () => {
-      if (busy()) return;
-      el.prompt.value = text;
-      send();
-    });
-    box.append(b);
-  }
-  node.append(box);
-  if (el.stage.scrollHeight - el.stage.scrollTop - el.stage.clientHeight < 220) box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
-
-const clearFollowups = () => el.thread.querySelectorAll('.followups').forEach((n) => n.remove());
 
 // Plan von ApeX bestätigen oder ändern (nur beim neuesten Plan)
 el.thread.addEventListener('click', (e) => {
@@ -1592,7 +1567,7 @@ el.thread.addEventListener('click', async (e) => {
       url = c.toDataURL('image/jpeg', 0.9);
     } catch { return toast(t('Dieses Bild lässt sich nicht bearbeiten.', 'This image cannot be edited.')); }
   }
-  state.pending = [{ kind: 'image', name: t('Bild zum Bearbeiten', 'Image to edit'), url }];
+  state.pending = [{ kind: 'image', name: t('Bild zum Bearbeiten', 'Image to edit'), url, edit: true }];
   renderTray();
   el.prompt.placeholder = t('Was soll ich ändern? z. B. „Mach den Himmel lila“', 'What should I change? e.g. “Make the sky purple”');
   el.prompt.focus();
@@ -2621,7 +2596,17 @@ async function pdfText(file) {
   return { text: text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, MAX_PDF_CHARS), pages: doc.numPages, cut: cut && cut < doc.numPages ? cut : 0 };
 }
 
+// Hochladen: vorerst aus – der Server sagt per /api/auth/me „uploads: true“, wenn UPLOADS_ENABLED=1 gesetzt ist
+let uploadsOn = false;
+const uploadsOff = () => toast(t('Dateien und Bilder hochladen geht gerade nicht.', 'Uploading files and images is turned off right now.'));
+function applyUploads(on) {
+  uploadsOn = on === true;
+  const btn = $('#attach-btn');
+  if (btn) btn.hidden = !uploadsOn;
+  if (!uploadsOn) state.pending = state.pending.filter((a) => a.edit);
+}
 async function addFiles(fileList) {
+  if (!uploadsOn) return uploadsOff();
   for (const file of [...fileList]) {
     if (state.pending.length + pendingReads >= MAX_ATTACHMENTS) { toast(t(`Höchstens ${MAX_ATTACHMENTS} Anhänge pro Nachricht.`, `At most ${MAX_ATTACHMENTS} attachments per message.`)); break; }
     pendingReads++;
@@ -2701,9 +2686,9 @@ $('#attach-input')?.addEventListener('change', (e) => { addFiles(e.target.files)
 // Bilder einfügen (Strg+V) und per Drag & Drop
 el.prompt.addEventListener('paste', (e) => {
   const files = [...(e.clipboardData?.files ?? [])];
-  if (files.length) { e.preventDefault(); addFiles(files); }
+  if (files.length) { e.preventDefault(); addFiles(files); } // aus → nur kurzer Hinweis
 });
-el.form.addEventListener('dragover', (e) => { e.preventDefault(); el.form.classList.add('drop'); });
+el.form.addEventListener('dragover', (e) => { e.preventDefault(); if (uploadsOn) el.form.classList.add('drop'); });
 el.form.addEventListener('dragleave', () => el.form.classList.remove('drop'));
 el.form.addEventListener('drop', (e) => { e.preventDefault(); el.form.classList.remove('drop'); addFiles(e.dataTransfer.files); });
 
@@ -4234,6 +4219,7 @@ async function refreshTestMode() {
     if (!u) return;
     isTestUser = u.testMode === true;
     creditsUnlimited = u.unlimited === true;
+    applyUploads(u.uploads);
     document.body.classList.toggle('test-mode', isTestUser);
     ['#open-admin', '#d-admin', '#set-admin'].forEach((sel) => $(sel)?.remove());
     if (u.admin === true || u.mod === true) addAdminLinks(u.mod === true);
@@ -4250,6 +4236,7 @@ async function init() {
     if (!me.ok) throw new TypeError('server');
     user = (await me.json()).user;
     saveOffline({ email: user.email });
+    applyUploads(user.uploads);
   } catch (err) {
     const saved = offlineData();
     if (!(err instanceof TypeError) || !saved?.email) return location.replace('/login');

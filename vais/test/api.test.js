@@ -2,10 +2,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cleanSuggestions } from '../src/followups.js';
 
 const PORT = String(4100 + Math.floor(Math.random() * 800));
 const BASE = `http://localhost:${PORT}`;
@@ -652,7 +651,7 @@ test('Sicherheit: Anfragen ohne Herkunft, Wegwerf-Adressen, Sicherheits-Kopfzeil
   assert.equal(page.headers.get('x-powered-by'), null);
 });
 
-test('Sicherheit: Vorschläge pro Antwort nur einmal berechnen', async () => {
+test('Nach einer Antwort: nur Titel (keine Vorschläge), pro Antwort nur einmal berechnet', async () => {
   const c = await signUpTester('extras@example.com');
   const first = (await c.json('/api/chat/models')).data.models.find((m) => !m.agent && !m.auto && m.caps.includes('text'));
   const start = await c.json('/api/chat/start', { mode: 'direct', modality: 'text', models: [first.id], title: 'E' });
@@ -661,12 +660,30 @@ test('Sicherheit: Vorschläge pro Antwort nur einmal berechnen', async () => {
   const b = await c.json('/api/chat/extras', { chatId: start.data.id, turn: 0 });
   assert.equal(a.status, 200);
   assert.deepEqual(a.data, b.data);
-  assert.ok(a.data.suggestions.length >= 1);
-  assert.deepEqual(a.data.suggestions, cleanSuggestions(a.data.suggestions));
-  for (const s of a.data.suggestions) assert.doesNotMatch(s, /[?？]|\b(möchtest du|soll er|willst du)\b/i);
+  assert.equal(a.data.suggestions, undefined, 'keine Vorschläge mehr unter Antworten');
+  assert.ok(a.data.title, 'Titel beim ersten Mal');
   // fremder Chat → nichts
   const other = await signUpTester('extras2@example.com');
   assert.equal((await other.json('/api/chat/extras', { chatId: start.data.id, turn: 0 })).status, 404);
+});
+
+test('Hochladen ist aus: Server lehnt Dateien/Bilder ab, Bearbeiten eines ApeX-Bildes geht; Knopf versteckt', async () => {
+  const c = await signUp('upload@example.com');
+  assert.equal((await c.json('/api/auth/me')).data.user.uploads, undefined);
+  const start = await c.json('/api/chat/start', { title: 'U' });
+  const img = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const file = await c.call('/api/chat/stream', { chatId: start.data.id, side: 0, turn: 0, messages: [{ role: 'user', content: 'Was steht da?\n\nnotiz.txt: hallo' }], display: { text: 'Was steht da?', attachments: [{ kind: 'file', name: 'notiz.txt', text: 'hallo' }] } });
+  assert.equal(file.status, 403);
+  assert.match((await file.json()).error, /hochladen geht gerade nicht/);
+  const pic = await c.call('/api/chat/stream', { chatId: start.data.id, side: 0, turn: 0, messages: [{ role: 'user', content: [{ type: 'text', text: 'Was ist das?' }, { type: 'image_url', image_url: { url: img } }] }], display: { text: 'Was ist das?' } });
+  assert.equal(pic.status, 403);
+  const fake = await c.call('/api/chat/stream', { chatId: start.data.id, side: 0, turn: 0, messages: [{ role: 'user', content: [{ type: 'text', text: 'x' }, { type: 'image_url', image_url: { url: img } }, { type: 'image_url', image_url: { url: img } }] }], display: { text: 'x', attachments: [{ kind: 'image', name: 'a', url: img, edit: true }] } });
+  assert.equal(fake.status, 403, 'zwei Bilder mit edit-Flag zählen nicht als Bearbeiten');
+  const edit = await c.call('/api/chat/stream', { chatId: start.data.id, side: 0, turn: 0, messages: [{ role: 'user', content: [{ type: 'text', text: 'Mach den Himmel lila' }, { type: 'image_url', image_url: { url: img } }] }], display: { text: 'Mach den Himmel lila', attachments: [{ kind: 'image', name: 'Bild zum Bearbeiten', url: img, edit: true }] } });
+  assert.equal(edit.status, 200);
+  await edit.text();
+  const html = readFileSync(new URL('../public/app.html', import.meta.url), 'utf8');
+  assert.match(html, /id="attach-btn" hidden/);
 });
 
 test('Eigene Antworten vom Admin: sofort, ohne KI, zählt nicht; häufigste Fragen', async () => {

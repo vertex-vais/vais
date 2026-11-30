@@ -3,6 +3,12 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 19, date: '2026-11-30',
+    items: [
+      ['🧹', t('Aufgeräumt', 'Tidied up'), t('Keine Vorschläge mehr unter den Antworten – und Dateien oder Bilder hochladen geht vorerst nicht.', 'No more suggestions under answers – and uploading files or images is off for now.')],
+    ],
+  },
+  {
     id: 18, date: '2026-11-30',
     items: [
       ['🔑', t('Eigene Keys: direkt oder spenden', 'Own keys: direct or donate'), t('Wähle „Immer direkt über meine API“ für Antworten ohne Antwort-Speicher – oder mach einen Key öffentlich und hilf allen 💙.', 'Choose “Always directly via my API” for answers without the answer cache – or make a key public and help everyone 💙.')],
