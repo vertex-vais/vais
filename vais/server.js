@@ -73,6 +73,8 @@ app.use('/api/telegram', telegramBot.router);
 // Schutz vor Anfragen fremder Webseiten (CSRF): ändernde API-Aufrufe nur von hier
 app.use('/api', (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
+  // ApeX Desktop (Kopplung): kommt aus der App, ohne Cookie – geschützt durch Code + geheime Abhol-ID
+  if (req.path === '/desktop/pair/start' || req.path === '/desktop/pair/poll') return next();
   // Herkunft prüfen: Origin, sonst Referer. Fehlt beides, kommt die Anfrage nicht aus einem Browser auf ApeX
   // (z. B. ein Skript mit geklautem Cookie) → ablehnen. Moderne Browser schicken bei POST immer Origin.
   const source = req.headers.origin || req.headers.referer;
@@ -95,6 +97,11 @@ const { clientLog } = await import('./src/stability.js');
 app.use('/api/log', clientLog);
 app.use('/api/chat', chat);
 app.use('/api/admin', admin);
+// ApeX Desktop: PC koppeln (nur mit DESKTOP_PAIRING=1, live aus)
+{
+  const { desktop } = await import('./src/desktop.js');
+  app.use('/api/desktop', desktop);
+}
 // Eigene API-Keys der Nutzer (Einstellungen → „Eigene API-Keys“)
 {
   const { ownKeysRouter } = await import('./src/userKeys.js');

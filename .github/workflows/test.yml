@@ -24,3 +24,23 @@ jobs:
       - name: Text-Liste für Übersetzungen aktuell?
         run: node scripts/extract-strings.mjs && git diff --exit-code public/i18n/strings.json
       - run: npm test
+
+  # ApeX Desktop (Prototyp): nur Lint + Protokoll-Tests, ohne Electron herunterzuladen
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --ignore-scripts
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run lint
+      - run: npm test
