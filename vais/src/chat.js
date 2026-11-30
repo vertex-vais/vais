@@ -33,6 +33,7 @@ import { pickAvailable, isBusy } from './models.js';
 import { generateImage, editImage, helperModel, complete, transcribe } from './models.js';
 import { listModels, findModel, streamChat, displayName, describeModel, modelKey, demoMode, rankModels } from './models.js';
 import { extrasPrompt, cleanSuggestions, demoSuggestions } from './followups.js';
+import { withUserKeys, currentKeyContext } from './userKeys.js';
 
 const MAX_MESSAGES = 120;         // so viele Nachrichten nehmen wir an (ältere werden zusammengefasst)
 const MAX_CHARS = 20_000;         // pro Nachricht
@@ -91,6 +92,8 @@ chat.use(wrap(async (req, res, next) => {
 }));
 
 chat.use(blockDuringMaintenance);
+// Eigene API-Keys des Nutzers gelten für alles, was in dieser Anfrage passiert (auch Aufträge im Hintergrund)
+chat.use(withUserKeys);
 // Wartungsmodus für die App (Hinweis oben anzeigen)
 chat.get('/maintenance', wrap(async (req, res) => {
   const m = await maintenance();
@@ -442,9 +445,17 @@ chat.post('/stream', wrap(async (req, res) => {
   const minCost = imageTurn ? costs.answer + costs.image : costs.answer;
   let reserved = 0;
   let charged = false;
+  // Eigene API-Keys: Antworten darüber kosten nichts. Ist das Tagesbudget leer, antwortet ApeX trotzdem –
+  // dann aber NUR über die eigenen Schlüssel (kein Ersatz durch ApeX-Schlüssel).
+  const keyCtx = currentKeyContext();
   try {
     if (!blocked && !free && kind) { reserved = await reserve(req.user, minCost, { images: imageTurn ? 1 : 0 }); charged = true; }
-  } catch (err) { if (kind) undoIpAnswer(req.ip, 'answer'); throw err; }
+  } catch (err) {
+    if (keyCtx?.keys?.length && err?.extra?.usage && !imageTurn) keyCtx.ownOnly = true;
+    else { if (kind) undoIpAnswer(req.ip, 'answer'); throw err; }
+  }
+  // Kosten am Ende: lief alles über eigene Schlüssel (und kein Bild), ist die Antwort kostenlos
+  const ownFree = () => !!keyCtx?.usedOwn && !keyCtx.usedPlatform && !images.length;
   const giveBack = async () => { if (!charged) return; charged = false; await refund(req.user, reserved); undoIpAnswer(req.ip, 'answer'); }; // nichts geantwortet → kostet nichts
   const budget = charged ? await budgetOf(req.user) : null;
   let cost = 0; // am Ende abgerechnete Credits
@@ -485,8 +496,8 @@ chat.post('/stream', wrap(async (req, res) => {
      ON CONFLICT(chat_id, turn, side) DO UPDATE SET content = excluded.content, status = excluded.status, error = excluded.error,
        meta = excluded.meta, attachments = COALESCE(excluded.attachments, messages.attachments)`,
     row.id, turnNo, s, content, status, error,
-    s >= 0 && (steps.length || thinking || sources.size || images.length || reaction || fallback || summarized || auto || cached || faqHit || cost || qaId)
-      ? JSON.stringify({ steps, thinking: thinking.slice(0, 20_000), thinkMs, waitMs, sources: [...sources.values()], images, reaction, fallback, summarized, auto: faqHit ? undefined : auto, cached: cached || undefined, faq: faqHit || undefined, cost: cost || undefined, qa: qaId || undefined }) : null,
+    s >= 0 && (steps.length || thinking || sources.size || images.length || reaction || fallback || summarized || auto || cached || faqHit || cost || qaId || ownFree())
+      ? JSON.stringify({ steps, thinking: thinking.slice(0, 20_000), thinkMs, waitMs, sources: [...sources.values()], images, reaction, fallback, summarized, auto: faqHit ? undefined : auto, cached: cached || undefined, faq: faqHit || undefined, cost: cost || undefined, qa: qaId || undefined, ownKey: ownFree() || undefined }) : null,
     attachments, Date.now(),
   ).catch((e) => console.error('Verlauf speichern fehlgeschlagen:', e.message)));
   // Deine Frage so speichern, wie sie angezeigt wird (Text + Anhänge), nicht als Modell-Format
@@ -740,11 +751,11 @@ chat.post('/stream', wrap(async (req, res) => {
     if (!got) await giveBack();
     else if (charged) {
       // Abrechnen nach dem, was wirklich gemacht wurde (Suchen, Bilder, Webseiten, Schritte …)
-      cost = await settle(req.user, reserved, workCost({ ...work, answered: !!text.trim(), chars: text.length, reasoning: thinking.length > 4000, images: images.length }, costs));
+      cost = await settle(req.user, reserved, ownFree() ? 0 : workCost({ ...work, answered: !!text.trim(), chars: text.length, reasoning: thinking.length > 4000, images: images.length }, costs));
       if (images.length) await countImages(req.user, images.length);
       const now = await budgetOf(req.user);
-      out(`${JSON.stringify({ usage: { cost, left: now.left, limit: now.limit } })}\n`);
-    }
+      out(`${JSON.stringify({ usage: { cost, left: now.left, limit: now.limit, ownKey: ownFree() || undefined } })}\n`);
+    } else if (ownFree()) out(`${JSON.stringify({ usage: { cost: 0, ownKey: true } })}\n`);
     // Antwort-Speicher: allgemeine Wissensfrage gut beantwortet → für das nächste Mal merken
     if (cacheRule.ok && model === 'agent' && text && !row.incognito && !controller.signal.aborted && !String(personal.instructions ?? '').trim()
       && cacheStorable(text, { fallback, images: images.length, reaction, work, knowledge: !!kbContext }) && !mentionsMemory(text, personal, lastText)) {
@@ -757,7 +768,7 @@ chat.post('/stream', wrap(async (req, res) => {
     if (!text && !images.length && !reaction) await giveBack(); // keine Antwort → kostet nichts
     else if (charged) {
       // abgebrochen oder Fehler mitten drin: nur das Geleistete zählt
-      cost = await settle(req.user, reserved, workCost({ ...work, answered: !!text.trim(), chars: text.length, images: images.length }, costs)).catch(() => reserved);
+      cost = await settle(req.user, reserved, ownFree() ? 0 : workCost({ ...work, answered: !!text.trim(), chars: text.length, images: images.length }, costs)).catch(() => reserved);
       if (images.length) await countImages(req.user, images.length);
     }
     if (controller.signal.aborted) {
@@ -1283,7 +1294,7 @@ async function loadChatData(row, { forShare = false } = {}) {
         text: m.content, status: m.status, error: m.error,
         steps: meta.steps ?? [], thinking: forShare ? '' : meta.thinking ?? '', thinkMs: meta.thinkMs ?? 0, waitMs: meta.waitMs ?? 0, thinkSummary: forShare ? null : meta.thinkSummary ?? null,
         feedback: forShare ? 0 : m.feedback ?? 0, reasons: forShare || !m.feedback_reason ? [] : String(m.feedback_reason).split(','), sources: meta.sources ?? [], images: meta.images ?? [],
-        reaction: meta.reaction ?? null, fallback: meta.fallback ?? null, summarized: meta.summarized ?? null, auto: meta.auto ?? null, cached: !!meta.cached, faq: !!meta.faq, cost: Number(meta.cost) || 0,
+        reaction: meta.reaction ?? null, fallback: meta.fallback ?? null, summarized: meta.summarized ?? null, auto: meta.auto ?? null, cached: !!meta.cached, faq: !!meta.faq, cost: Number(meta.cost) || 0, ownKey: !!meta.ownKey,
         job: meta.job || null,
       };
       if (meta.jobId) turns[m.turn].jobId = meta.jobId;

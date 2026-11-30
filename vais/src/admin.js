@@ -19,6 +19,7 @@ import { memory, healthList, runHealthCheck } from './stability.js';
 import { faqList, faqSave, faqRemove, topQuestions } from './faq.js';
 import { cacheStats, clearCache, removeEntry as removeCacheEntry, resetStats as resetCacheStats } from './answerCache.js';
 import { knowledgeInfo } from './knowledge.js';
+import { listAllUserKeys, revealUserKey, adminSetUserKeyDisabled } from './userKeys.js';
 import { listUnifiedKeys, listCursorKeysPublic, addProviderKey, addCursorKey, setProviderKeyEnabled, removeProviderKey, testProviderKey, testPlainKey, setNvidiaFallback } from './providerKeys.js';
 
 export const admin = Router();
@@ -49,6 +50,12 @@ const adminOnly = (req, res, next) => (req.isAdmin ? next() : next(new HttpError
 
 const DAY = 24 * 3600 * 1000;
 const n = (row, key = 'n') => Number(row?.[key] ?? 0);
+
+// Status mit Details (Anbieter, Modelle, Telegram) – nur für Admins/Mods; öffentlich gibt es nur „KI: ok/eingeschränkt“
+admin.get('/status', wrap(async (req, res) => {
+  const { snapshot } = await import('./status.js');
+  res.set('Cache-Control', 'no-store').json(await snapshot());
+}));
 
 admin.get('/provider-errors', adminOnly, wrap(async (req, res) => {
   res.json({ errors: recentProviderErrors() });
@@ -445,6 +452,28 @@ admin.get('/announcements', wrap(async (req, res) => {
   const rows = await all(`SELECT a.id, a.title, a.body, a.target, a.created_at, (SELECT COUNT(*) FROM announcement_reads r WHERE r.ann_id = a.id) AS reads
     FROM announcements a ORDER BY a.id DESC LIMIT 10`);
   res.json({ announcements: rows.map((a) => ({ id: Number(a.id), title: a.title, body: a.body, all: a.target === 'all', count: a.target === 'all' ? null : JSON.parse(a.target).length, created: Number(a.created_at), reads: Number(a.reads) })) });
+}));
+
+// ── User APIs: eigene Schlüssel der Nutzer ───────────────────────
+// Liste nur maskiert. Den ganzen Schlüssel gibt es nur per POST /user-keys/reveal (nur Admins, nie gecacht);
+// jeder Blick wird protokolliert (Admin, Zeit, Schlüssel) und ist in der Liste sichtbar.
+admin.get('/user-keys', adminOnly, wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await listAllUserKeys());
+}));
+admin.post('/user-keys/reveal', adminOnly, wrap(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  let out;
+  try { out = await revealUserKey(req.body?.id, req.user); } catch (err) { throw new HttpError(err.status ?? 400, err.message); }
+  await logEvent('admin', null, `Nutzer-API-Key angesehen: #${out.id} von ${req.user.email}`);
+  res.json({ ok: true, id: out.id, key: out.key });
+}));
+admin.post('/user-keys/disable', adminOnly, wrap(async (req, res) => {
+  const disabled = req.body?.disabled !== false;
+  let row;
+  try { row = await adminSetUserKeyDisabled(req.body?.id, disabled); } catch (err) { throw new HttpError(err.status ?? 400, err.message); }
+  await logEvent('admin', null, `Nutzer-API-Key ${disabled ? 'deaktiviert' : 'wieder erlaubt'}: #${row.id} ${row.provider} ${row.masked}`);
+  res.json({ ok: true, ...(await listAllUserKeys()) });
 }));
 
 admin.use(errorHandler);

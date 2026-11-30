@@ -753,7 +753,58 @@ $('#pk-keys')?.addEventListener('click', async (e) => {
   }
 });
 
-$('#refresh').addEventListener('click', () => { load(); loadUsers(); if (role === 'admin') loadProviderKeys(); });
+// ── User APIs: eigene Schlüssel der Nutzer ───────────────────────
+const UK_STATE = { ok: ['good', t('funktioniert', 'working')], full: ['warn', t('voll', 'full')], error: ['bad', t('Fehler', 'error')], admin: ['bad', t('vom Admin aus', 'off (admin)')], off: ['', t('vom Nutzer aus', 'off (user)')] };
+const revealed = new Map(); // id → ganzer Schlüssel (nur in dieser Seite, bis zum Verbergen)
+function renderUserKeys(data) {
+  const keys = data.keys ?? [];
+  $('#uk-table').innerHTML = keys.length ? `<thead><tr>
+      <th>${t('Nutzer', 'User')}</th><th>${t('Anbieter', 'Provider')}</th><th>Key</th><th>${t('Status', 'Status')}</th>
+      <th>${t('Letzter Fehler', 'Last error')}</th><th>${t('Nutzung', 'Usage')}</th><th>${t('Erstellt', 'Created')}</th><th></th></tr></thead><tbody>${keys.map((k) => {
+    const st = UK_STATE[k.adminDisabled ? 'admin' : !k.userEnabled ? 'off' : k.status] ?? UK_STATE.ok;
+    const full = revealed.get(k.id);
+    return `<tr>
+      <td>${esc(k.user)}</td>
+      <td>${esc(k.providerLabel)}${k.baseUrl ? `<br><small class="muted">${esc(k.baseUrl)} · ${esc(k.model || '')}</small>` : ''}</td>
+      <td><code>${esc(full ?? k.masked)}</code></td>
+      <td><span class="uk-state ${st[0]}">${esc(st[1])}</span></td>
+      <td class="uk-err">${esc(k.lastError || '–')}</td>
+      <td>${num(k.requests)}${k.lastUsed ? `<br><small class="muted">${when(k.lastUsed)}</small>` : ''}</td>
+      <td>${when(k.created)}</td>
+      <td><span class="uk-actions">
+        <button type="button" class="adm-btn small" data-uk-eye="${k.id}" title="${full ? t('Verbergen', 'Hide') : t('Ganzen Key anzeigen (wird protokolliert)', 'Show full key (logged)')}">${full ? '🙈' : '👁'}</button>
+        <button type="button" class="adm-btn small${k.adminDisabled ? '' : ' danger'}" data-uk-off="${k.id}" data-off="${k.adminDisabled ? '' : '1'}">${k.adminDisabled ? t('Erlauben', 'Allow') : t('Deaktivieren', 'Disable')}</button>
+      </span></td></tr>`;
+  }).join('')}</tbody>` : `<tbody><tr><td class="muted">${t('Noch keine Nutzer-Keys.', 'No user keys yet.')}</td></tr></tbody>`;
+  const log = data.reveals ?? [];
+  $('#uk-log').innerHTML = log.length ? log.map((r) => `<li>${when(r.at)} · <b>${esc(r.admin)}</b> ${t('hat den Key', 'viewed the key')} ${esc(r.provider)} ${esc(r.masked)} ${t('von', 'of')} ${esc(r.user || '?')} ${t('angesehen', '')}</li>`).join('')
+    : `<li>${t('Noch keine Einsicht.', 'No views yet.')}</li>`;
+}
+async function loadUserKeys() {
+  try { renderUserKeys(await api('user-keys')); } catch (err) { toast(err.message); }
+}
+$('#uk-reload')?.addEventListener('click', loadUserKeys);
+$('#uk-table')?.addEventListener('click', async (e) => {
+  const eye = e.target.closest('[data-uk-eye]');
+  const off = e.target.closest('[data-uk-off]');
+  try {
+    if (eye) {
+      const id = Number(eye.dataset.ukEye);
+      if (revealed.has(id)) { revealed.delete(id); return loadUserKeys(); }
+      if (!confirm(t('Ganzen Key anzeigen? Das wird mit deinem Namen und der Uhrzeit protokolliert.', 'Show the full key? This is logged with your name and the time.'))) return;
+      const out = await api('user-keys/reveal', { id });
+      revealed.set(id, out.key);
+      await loadUserKeys();
+    } else if (off) {
+      const disable = !!off.dataset.off;
+      if (disable && !confirm(t('Diesen Nutzer-Key deaktivieren? Der Nutzer kann ihn dann nicht mehr einschalten.', 'Disable this user key? The user can no longer turn it on.'))) return;
+      renderUserKeys(await api('user-keys/disable', { id: Number(off.dataset.ukOff), disabled: disable }));
+      toast(disable ? t('Deaktiviert.', 'Disabled.') : t('Wieder erlaubt.', 'Allowed again.'));
+    }
+  } catch (err) { toast(err.message); }
+});
+
+$('#refresh').addEventListener('click', () => { load(); loadUsers(); if (role === 'admin') { loadProviderKeys(); loadUserKeys(); } });
 
 translateDom();
 // Erst die Rolle kennen (Admin oder Mod), dann den Rest laden
@@ -761,5 +812,5 @@ load().then(() => {
   loadUsers();
   loadSitesAdmin();
   loadFeedback();
-  if (role === 'admin') { loadLimits(); loadProviderKeys(); }
+  if (role === 'admin') { loadLimits(); loadProviderKeys(); loadUserKeys(); }
 });

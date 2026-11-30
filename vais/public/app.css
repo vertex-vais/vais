@@ -2231,3 +2231,17 @@ body:not(.is-staff) .staff-only { display: none !important; }
 .home-mark { width: 64px; height: 64px; border-radius: 16px; display: block; margin: 0 auto 4px; }
 .home-sub { margin: 0; max-width: 34ch; text-align: center; color: var(--muted); font-size: 15px; line-height: 1.45; }
 .usage-prices { margin-top: 8px; }
+
+/* Eigene API-Keys */
+.ok-list li { flex-wrap: wrap; }
+.ok-list li .ok-main { flex: 1 1 160px; min-width: 0; display: grid; gap: 2px; }
+.ok-list li small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.ok-list .ok-state { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--surface); white-space: nowrap; }
+.ok-list .ok-state.bad { color: #d33; }
+.ok-list .ok-state.good { color: #1a8f4a; }
+.ok-list .ok-state.warn { color: #b7791f; }
+.ok-list .ok-del, .ok-list .ok-toggle { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.ok-list .ok-del:hover { color: #d33; }
+.ok-list .ok-toggle:hover { color: var(--text); }
+.ok-extra { display: grid; gap: 8px; }
+.ok-extra[hidden] { display: none; }

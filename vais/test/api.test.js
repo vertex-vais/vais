@@ -397,8 +397,22 @@ test('Status-Seite ist öffentlich und verrät keine Schlüssel', async () => {
   assert.match(html, /Status/);
   const data = await (await fetch(`${BASE}/api/status`)).json();
   assert.ok(['ok', 'partial', 'down'].includes(data.state));
-  assert.ok(data.total > 0);
+  assert.ok(['ok', 'eingeschränkt', 'gestört'].includes(data.aiLabel));
   assert.doesNotMatch(JSON.stringify(data), /gsk_|sk-or|key/i);
+  // Keine Modell- oder Anbieternamen öffentlich (weder JSON noch Seite)
+  assert.equal(data.providers, undefined);
+  assert.equal(data.telegram, undefined);
+  const secret = /gpt-oss|llama|qwen|gemma|gemini|groq|openrouter|cerebras|mistral|nvidia|kimi|deepseek|nemotron|demo-|pollinations/i;
+  assert.doesNotMatch(JSON.stringify(data), secret);
+  assert.doesNotMatch(html.replace(/<link[^>]*>|<script[^>]*><\/script>/g, ''), secret);
+  // Details nur für Admins
+  assert.equal((await client().json('/api/admin/status')).status, 404);
+  const a = client();
+  await a.json('/api/auth/login', { email: 'admin@example.com', password: 'geheim1234' });
+  const full = await a.json('/api/admin/status');
+  assert.equal(full.status, 200);
+  assert.ok(full.data.total > 0);
+  assert.ok(Array.isArray(full.data.providers));
 });
 
 test('Admin-Warnung landet im Protokoll', async () => {
