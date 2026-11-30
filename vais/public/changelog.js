@@ -3,6 +3,14 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 17, date: '2026-11-30',
+    items: [
+      ['⭐', t('Premium (Vorschau)', 'Premium (preview)'), t('In der Seitenleiste kannst du dir jetzt die Premium-Pläne Plus, Pro und Ultra ansehen. Noch eine Demo – es wird nichts berechnet.', 'In the sidebar you can now look at the Premium plans Plus, Pro and Ultra. Still a demo – nothing is charged.')],
+      ['🧮', t('Sofort-Werkzeuge', 'Instant tools'), t('Rechnen, Einheiten und Währungen umrechnen, Wetter, QR-Codes, Datum und Countdowns beantwortet ApeX jetzt sofort – ohne Credits.', 'Calculations, unit and currency conversion, weather, QR codes, dates and countdowns now answer instantly – without credits.')],
+      ['🗣️', t('Übersetzer umgezogen', 'Translator moved'), t('Den Live-Übersetzer findest du jetzt in den Einstellungen unter „Werkzeuge“.', 'You now find the live translator in settings under “Tools”.')],
+    ],
+  },
+  {
     id: 16, date: '2026-11-17',
     items: [
       ['✨', t('ApeX – eine KI für alles', 'ApeX – one AI for everything'), t('Kein Auswählen mehr: ApeX von VERTEX recherchiert, schreibt, malt, programmiert und baut Webseiten – ganz von selbst.', 'No more picking: ApeX by VERTEX researches, writes, draws, codes and builds websites – all on its own.')],

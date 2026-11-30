@@ -298,6 +298,7 @@ const el = {
   board: $('#board'),
   stats: $('#stats'),
   konto: $('#konto'),
+  premium: $('#premium'),
   dock: $('.dock'),
   drawer: $('#drawer'),
   dList: $('#d-list'),
@@ -409,14 +410,15 @@ function showView(view) {
   el.board.hidden = view !== 'board';
   el.stats.hidden = view !== 'stats';
   el.konto.hidden = view !== 'konto';
-  el.dock.hidden = view === 'board' || view === 'stats' || view === 'konto';
+  el.premium.hidden = view !== 'premium';
+  el.dock.hidden = view === 'board' || view === 'stats' || view === 'konto' || view === 'premium';
   el.newChat.hidden = view === 'home';
   $('#share-chat').hidden = view !== 'thread';
   $('#suggest').hidden = view !== 'home';
   document.body.dataset.view = view;
   if (view === 'home' || view === 'thread') paintIncognito();
   else { $('#incognito-btn').hidden = true; $('#incognito-banner').hidden = true; }
-  if (view === 'board' || view === 'stats' || view === 'konto') el.title.textContent = '';
+  if (view === 'board' || view === 'stats' || view === 'konto' || view === 'premium') el.title.textContent = '';
 }
 
 // ── Vorschläge auf der Startseite ─────────────────────────────────
@@ -2535,7 +2537,7 @@ async function trListen(btn, fromCode, toCode, side) {
   };
   try { rec.start(); tr.rec = rec; btn.classList.add('live'); btn.querySelector('small').textContent = t('hört zu …', 'listening …'); haptic('tap'); } catch { tr.rec = null; }
 }
-$('#d-translate')?.addEventListener('click', openTranslator);
+$('#set-translate')?.addEventListener('click', () => { closeSettings(); openTranslator(); });
 $('#tr-close')?.addEventListener('click', closeTranslator);
 $('#tr-a')?.addEventListener('change', trPaint);
 $('#tr-b')?.addEventListener('change', trPaint);
@@ -3004,6 +3006,7 @@ async function route() {
   if (h === '#bestenliste') { history.replaceState(null, '', location.pathname); } // keine Modell-Bestenliste mehr – nur ApeX
   if (h === '#statistik') return showStats();
   if (h === '#kontostand') return showKonto();
+  if (h === '#premium') return showPremium();
   if (h === '#geraete') {
     // aus der Benachrichtigung „Neue Anmeldung“: Einstellungen bei den Geräten öffnen
     history.replaceState(null, '', location.pathname);
@@ -3351,6 +3354,7 @@ $('#d-new')?.addEventListener('click', () => { closeDrawer(); go(''); el.prompt.
 $('#d-board')?.addEventListener('click', () => { closeDrawer(); go('#bestenliste'); });
 $('#d-stats')?.addEventListener('click', () => { closeDrawer(); go('#statistik'); });
 $('#d-konto')?.addEventListener('click', () => { closeDrawer(); go('#kontostand'); });
+$('#d-premium')?.addEventListener('click', () => { closeDrawer(); go('#premium'); });
 el.drawer.addEventListener('click', async (e) => {
   if (e.target.closest('[data-close-drawer]')) return closeDrawer();
   if (e.target.closest('[data-retry-history]')) { historyDirty = true; return openDrawer(); }
@@ -3603,6 +3607,163 @@ async function showStats() {
     sub.textContent = t('Die Statistik konnte nicht geladen werden.', 'Stats could not be loaded.');
   }
 }
+
+// ── Premium (Demo: nur Vorschau, kauft nichts und ändert nichts am Konto) ──
+const PLANS = [
+  {
+    id: 'free', name: 'Free', month: 0, year: 0,
+    tag: t('Zum Reinschnuppern', 'To get started'),
+    perks: [
+      t('100 Credits pro Tag', '100 credits per day'),
+      t('20 Bilder pro Tag', '20 images per day'),
+      t('Agent-Modus mit Websuche', 'Agent mode with web search'),
+      t('Rechner, Wetter, Währungen, QR-Codes gratis', 'Calculator, weather, currencies, QR codes free'),
+      t('Eigene API-Keys: Antworten kosten 0 Credits', 'Own API keys: answers cost 0 credits'),
+    ],
+  },
+  {
+    id: 'plus', name: 'Plus', month: 4.99, year: 47.88,
+    tag: t('Für jeden Tag', 'For every day'),
+    perks: [
+      t('400 Credits pro Tag (4×)', '400 credits per day (4×)'),
+      t('60 Bilder pro Tag', '60 images per day'),
+      t('Vorrang, wenn viel los ist', 'Priority when it gets busy'),
+      t('Tiefe Recherche zum halben Preis', 'Deep research at half price'),
+      t('Längeres Gedächtnis und längere Chats', 'Longer memory and longer chats'),
+      t('+25 % Credits bei eigenen API-Keys', '+25 % credits with own API keys'),
+    ],
+  },
+  {
+    id: 'pro', name: 'Pro', month: 12.99, year: 124.68, popular: true,
+    tag: t('Für Power-User', 'For power users'),
+    perks: [
+      t('1.500 Credits pro Tag (15×)', '1,500 credits per day (15×)'),
+      t('200 Bilder pro Tag in HD', '200 HD images per day'),
+      t('Höchste Priorität und schnellste Antworten', 'Top priority and fastest answers'),
+      t('Größere Agent-Aufgaben (bis 20 Schritte)', 'Bigger agent tasks (up to 20 steps)'),
+      t('Webseiten und Apps ohne Größen-Deckel', 'Websites and apps without size cap'),
+      t('Frühzugang: Desktop-Agent und Routinen', 'Early access: desktop agent and routines'),
+    ],
+  },
+  {
+    id: 'ultra', name: 'Ultra', month: 29.99, year: 287.88,
+    tag: t('Alles, was geht', 'Everything there is'),
+    perks: [
+      t('Praktisch unbegrenzte Credits (faire Nutzung)', 'Practically unlimited credits (fair use)'),
+      t('500 Bilder pro Tag in HD', '500 HD images per day'),
+      t('Mehrere Hintergrund-Agenten gleichzeitig', 'Several background agents at once'),
+      t('Alle Beta-Funktionen als Erstes', 'All beta features first'),
+      t('Team bis 5 Personen', 'Team of up to 5 people'),
+      t('Persönlicher Support', 'Personal support'),
+    ],
+  },
+];
+const PREM_ROWS = [
+  [t('Credits pro Tag', 'Credits per day'), ['100', '400', '1.500', '∞*']],
+  [t('Bilder pro Tag', 'Images per day'), ['20', '60', '200 HD', '500 HD']],
+  [t('Agent-Schritte pro Auftrag', 'Agent steps per task'), ['8', '12', '20', '30']],
+  [t('Vorrang bei Andrang', 'Priority when busy'), ['–', '✓', '✓✓', '✓✓✓']],
+  [t('Tiefe Recherche', 'Deep research'), ['8 Cr.', '4 Cr.', '2 Cr.', t('frei', 'free')]],
+  [t('Werkzeuge ohne KI (Rechner, Wetter …)', 'Tools without AI (calculator, weather …)'), [t('gratis', 'free'), t('gratis', 'free'), t('gratis', 'free'), t('gratis', 'free')]],
+  [t('Bonus bei eigenen API-Keys', 'Bonus with own API keys'), ['–', '+25 %', '+50 %', '+100 %']],
+  [t('Desktop-Agent (Frühzugang)', 'Desktop agent (early access)'), ['–', '–', '✓', '✓']],
+  [t('Team-Plätze', 'Team seats'), ['1', '1', '1', '5']],
+];
+const PREM_FAQ = [
+  [t('Kann ich Premium schon kaufen?', 'Can I buy Premium already?'), t('Noch nicht. Das hier ist eine Vorschau. Du kannst dir alles ansehen und den Kauf ausprobieren, aber es wird nichts berechnet und an deinem Konto ändert sich nichts.', 'Not yet. This is a preview. You can look at everything and try the checkout, but nothing is charged and nothing changes in your account.')],
+  [t('Was sind Credits?', 'What are credits?'), t('Jede Antwort kostet ein paar Credits, aufwendige Sachen wie Bilder, Recherche oder Webseiten etwas mehr. Jeden Tag um Mitternacht gibt es neue. Rechner, Wetter, Währungen und QR-Codes kosten nichts.', 'Every answer costs a few credits, bigger things like images, research or websites a bit more. New credits arrive every day at midnight. Calculator, weather, currencies and QR codes cost nothing.')],
+  [t('Bleibt Free kostenlos?', 'Will Free stay free?'), t('Ja. ApeX bleibt für alle kostenlos nutzbar. Premium ist nur ein Extra für alle, die mehr brauchen.', 'Yes. ApeX stays free for everyone. Premium is just an extra for those who need more.')],
+  [t('Kann ich jederzeit kündigen?', 'Can I cancel any time?'), t('Ja, wenn Premium startet, kannst du monatlich kündigen. Beim Jahresplan sparst du 20 %.', 'Yes, once Premium launches you can cancel monthly. The yearly plan saves you 20 %.')],
+];
+const prem = { cycle: 'month', plan: null, step: 'review' };
+const money = (n) => n.toLocaleString(LOCALE, { style: 'currency', currency: 'EUR' });
+function premPrice(p, cycle = prem.cycle) {
+  if (!p.month) return { big: money(0), small: t('für immer', 'forever') };
+  if (cycle === 'year') return { big: money(Math.round((p.year / 12) * 100) / 100), small: t(`pro Monat · ${money(p.year)} jährlich`, `per month · ${money(p.year)} yearly`) };
+  return { big: money(p.month), small: t('pro Monat', 'per month') };
+}
+function paintPremium() {
+  document.querySelectorAll('#prem-cycle [data-cycle]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.cycle === prem.cycle)));
+  $('#prem-plans').innerHTML = PLANS.map((p) => {
+    const price = premPrice(p);
+    return `<article class="prem-card${p.popular ? ' popular' : ''}" data-plan="${p.id}">
+      ${p.popular ? `<span class="prem-pop">${t('Beliebt', 'Popular')}</span>` : ''}
+      <h3>${escapeHtml(p.name)}</h3><p class="prem-tag">${escapeHtml(p.tag)}</p>
+      <p class="prem-price"><b>${price.big}</b><small>${escapeHtml(price.small)}</small></p>
+      <button type="button" class="btn prem-buy${p.id === 'free' ? ' ghost' : ''}" data-prem-buy="${p.id}" ${p.id === 'free' ? 'disabled' : ''}>${p.id === 'free' ? t('Dein aktueller Plan', 'Your current plan') : t(`${p.name} holen`, `Get ${p.name}`)}</button>
+      <ul class="prem-perks">${p.perks.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+    </article>`;
+  }).join('');
+  $('#prem-compare').innerHTML = `<thead><tr><th></th>${PLANS.map((p) => `<th>${p.name}</th>`).join('')}</tr></thead><tbody>${PREM_ROWS.map(([label, vals]) => `<tr><th scope="row">${escapeHtml(label)}</th>${vals.map((v) => `<td>${escapeHtml(v)}</td>`).join('')}</tr>`).join('')}</tbody>`;
+  $('#prem-faq').innerHTML = PREM_FAQ.map(([q, a]) => `<details><summary>${escapeHtml(q)}</summary><p>${escapeHtml(a)}</p></details>`).join('');
+}
+function showPremium() {
+  if (state.chat) resetChat();
+  showView('premium');
+  paintPremium();
+}
+function paintCheckout() {
+  const p = PLANS.find((x) => x.id === prem.plan);
+  if (!p) return;
+  const body = $('#prem-co-body');
+  $('#prem-co-title').textContent = prem.step === 'done' ? t('Fertig (Demo)', 'Done (demo)') : t('Kasse', 'Checkout');
+  if (prem.step === 'done') {
+    body.innerHTML = `<div class="prem-done"><div class="prem-done-mark" aria-hidden="true">✓</div>
+      <h3>${t(`ApeX ${p.name} – Demo abgeschlossen`, `ApeX ${p.name} – demo complete`)}</h3>
+      <p>${t('Das war nur eine Vorschau: Es wurde nichts gekauft, nichts berechnet und an deinem Konto ändert sich nichts. Premium kommt bald – dann geht es genau so einfach.', 'This was just a preview: nothing was bought, nothing charged and nothing changes in your account. Premium is coming soon – it will be just as easy.')}</p>
+      <button type="button" class="btn" data-prem-close>${t('Alles klar', 'Got it')}</button></div>`;
+    return;
+  }
+  const price = premPrice(p);
+  const total = prem.cycle === 'year' ? money(p.year) : money(p.month);
+  body.innerHTML = `<p class="prem-badge"><span>${t('Demo · es wird nichts berechnet', 'Demo · nothing is charged')}</span></p>
+    <div class="prem-co-plan"><div><b>ApeX ${escapeHtml(p.name)}</b><small>${escapeHtml(price.small)}</small></div><b>${price.big}</b></div>
+    <div class="seg prem-co-cycle" role="radiogroup" aria-label="${t('Abrechnung', 'Billing')}">
+      <button type="button" role="radio" data-co-cycle="month" aria-checked="${prem.cycle === 'month'}">${t('Monatlich', 'Monthly')}</button>
+      <button type="button" role="radio" data-co-cycle="year" aria-checked="${prem.cycle === 'year'}">${t('Jährlich −20 %', 'Yearly −20 %')}</button>
+    </div>
+    <ul class="prem-perks small">${p.perks.slice(0, 4).map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+    <p class="prem-co-h">${t('Bezahlart', 'Payment method')}</p>
+    <div class="prem-pay" role="radiogroup">
+      <button type="button" role="radio" aria-checked="true" data-pay>Apple Pay</button>
+      <button type="button" role="radio" aria-checked="false" data-pay>PayPal</button>
+      <button type="button" role="radio" aria-checked="false" data-pay>${t('Karte', 'Card')}</button>
+    </div>
+    <div class="prem-co-total"><span>${t('Heute fällig', 'Due today')}</span><b>${total}</b></div>
+    <button type="button" class="btn prem-confirm" id="prem-confirm">${t('Demo-Kauf abschließen', 'Complete demo purchase')}</button>
+    <p class="prem-co-note">${t('Demo: Es wird nichts abgebucht und nichts gespeichert.', 'Demo: nothing is charged and nothing is saved.')}</p>`;
+}
+function openCheckout(id) {
+  prem.plan = id;
+  prem.step = 'review';
+  paintCheckout();
+  $('#prem-checkout').hidden = false;
+}
+function closeCheckout() { $('#prem-checkout').hidden = true; }
+$('#prem-cycle')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-cycle]');
+  if (!b) return;
+  prem.cycle = b.dataset.cycle;
+  paintPremium();
+});
+$('#prem-plans')?.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-prem-buy]');
+  if (b && !b.disabled) openCheckout(b.dataset.premBuy);
+});
+$('#prem-checkout')?.addEventListener('click', (e) => {
+  if (e.target.closest('[data-prem-close]')) return closeCheckout();
+  const c = e.target.closest('[data-co-cycle]');
+  if (c) { prem.cycle = c.dataset.coCycle; paintCheckout(); paintPremium(); return; }
+  const pay = e.target.closest('[data-pay]');
+  if (pay) { pay.parentElement.querySelectorAll('[data-pay]').forEach((x) => x.setAttribute('aria-checked', String(x === pay))); return; }
+  if (e.target.closest('#prem-confirm')) {
+    const btn = $('#prem-confirm');
+    btn.classList.add('loading');
+    btn.disabled = true;
+    setTimeout(() => { prem.step = 'done'; paintCheckout(); }, 900); // nur Demo: kein Server, keine Zahlung
+  }
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#prem-checkout').hidden) closeCheckout(); });
 
 // ── Kontostand ────────────────────────────────────────────────────
 const euro = (cents) => (cents / 100).toLocaleString(LOCALE, { style: 'currency', currency: 'EUR' });

@@ -33,3 +33,15 @@ tags: [funktionen, features, apex]
 
 ## Sofort-Antworten
 Häufige allgemeine Fragen beantwortet ApeX aus seinem Antwort-Speicher sofort („⚡ Sofort-Antwort“). Das kostet keine Credits. Mit ↻ (neu generieren) bekommt man eine frische Antwort. 👎 auf eine Sofort-Antwort löscht sie aus dem Speicher.
+
+## Sofort-Werkzeuge (ohne KI, kostenlos)
+Diese Fragen beantwortet ApeX direkt mit eigenen Werkzeugen – sofort und ohne Credits:
+- Rechnen („Was ist 12*7?“, „15 % von 80“, „wurzel(16)“)
+- Einheiten umrechnen („5 km in Meilen“, „100 °F in °C“, „1 GB in MB“)
+- Währungen mit EZB-Kursen („100 Euro in Dollar“)
+- Wetter und Vorhersage („Wetter morgen in Hamburg“)
+- QR-Codes („QR-Code für https://…“)
+- Datum, Uhrzeit und Countdowns („Wie viele Tage bis Weihnachten?“)
+
+## Live-Übersetzer
+Zwei Leute, zwei Sprachen: sprechen oder tippen, ApeX übersetzt und liest vor. Zu finden in den Einstellungen unter „Werkzeuge“.

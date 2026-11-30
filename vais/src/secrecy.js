@@ -18,6 +18,10 @@ const TOOL_WORDS = {
   remember: 'mein Gedächtnis',
   cursor_agent: 'meinen Programmier-Agenten',
   calculate: 'meinen Rechner',
+  get_weather: 'meinen Wetterdienst',
+  convert_units: 'meinen Einheiten-Rechner',
+  convert_currency: 'meinen Währungsrechner',
+  make_qr_code: 'meinen QR-Code-Generator',
   wikipedia: 'Wikipedia',
 };
 // Nur eindeutige Bezeichner ersetzen (snake_case oder in `Backticks`); „Wikipedia“ oder „remember“ im

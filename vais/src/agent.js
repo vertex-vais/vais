@@ -10,6 +10,7 @@ import { runJavaScriptText } from './sandbox.js';
 import { searchWeb, readPage } from './search.js';
 import { classifyTask, runBuildTask } from './agentloop.js';
 import { scrubAnswer, scrubThoughts } from './secrecy.js';
+import { weather as weatherLookup, weatherText, convertUnits, convertCurrency, qrDataUrl } from './localtools.js';
 
 const MAX_STEPS = 8;
 
@@ -203,6 +204,38 @@ const TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'get_weather',
+      description: 'Aktuelles Wetter und Vorhersage (bis 6 Tage) für einen Ort – schnell, ohne Websuche. Nutze das statt web_search für Wetterfragen.',
+      parameters: { type: 'object', properties: { place: { type: 'string', description: 'Ort, z. B. „Berlin“' }, day: { type: 'number', description: '0 = heute, 1 = morgen … 6' } }, required: ['place'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'convert_units',
+      description: 'Rechnet Einheiten exakt um: Länge, Gewicht, Volumen, Fläche, Zeit, Geschwindigkeit, Datenmengen, Temperatur (z. B. km→mi, lb→kg, °F→°C, GB→MB).',
+      parameters: { type: 'object', properties: { value: { type: 'number' }, from: { type: 'string', description: 'z. B. km, mi, kg, lb, °C, °F, l, gal, km/h, mph, GB' }, to: { type: 'string' } }, required: ['value', 'from', 'to'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'convert_currency',
+      description: 'Rechnet Geldbeträge mit den aktuellen EZB-Referenzkursen um (z. B. EUR→USD). Nutze das statt web_search für Wechselkurse.',
+      parameters: { type: 'object', properties: { amount: { type: 'number' }, from: { type: 'string', description: 'ISO-Code, z. B. EUR' }, to: { type: 'string', description: 'ISO-Code, z. B. USD' } }, required: ['amount', 'from', 'to'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'make_qr_code',
+      description: 'Erstellt einen QR-Code (Link, Text, WLAN-Daten …) und zeigt ihn dem Nutzer direkt als Bild an.',
+      parameters: { type: 'object', properties: { content: { type: 'string', description: 'Inhalt des QR-Codes, z. B. https://example.com' } }, required: ['content'] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'run_javascript',
       description: 'Führt JavaScript sicher aus (eigene Umgebung, kein Internet, keine Dateien, höchstens 2 Sekunden) – für knifflige Rechnungen, Statistik, Simulationen, Datums-/Listen-/Textverarbeitung. Ergebnis mit console.log ausgeben oder mit return zurückgeben.',
       parameters: { type: 'object', properties: { code: { type: 'string', description: 'JavaScript-Code, z. B. let s = 0; for (let i = 1; i <= 100; i++) s += i; console.log(s);' } }, required: ['code'] },
@@ -252,7 +285,7 @@ function systemPrompt(personal = {}) {
       : 'Denke auf Deutsch. Beginne deine Überlegungen mit einem kurzen Satz, was der Nutzer genau möchte, und plane dann die Schritte.',
     `Heute ist ${now} (Europe/Berlin).`,
     'WERKZEUGE SPARSAM NUTZEN (jede Suche kostet das Tageslimit): Für Tipps, Pläne, Strategien, Erklärungen, Ideen, Texte und Allgemeinwissen antwortest du DIREKT aus deinem Wissen – ohne Suche. web_search nur, wenn du wirklich aktuelle oder sehr spezielle Fakten brauchst, die du nicht sicher weißt (Nachrichten, Wetter, Preise, Termine, Ergebnisse, Neuheiten) oder der Nutzer ausdrücklich eine Recherche will. Dann reicht meist EINE Suche mit 1–2 gezielten Suchanfragen; danach antwortest du. Nie dieselbe Frage mehrfach umformuliert suchen.',
-    'wikipedia für Grundwissen, read_webpage nur für einen Link, den der Nutzer schickt oder der wirklich nötig ist, calculate für einfache Rechnungen, run_javascript für knifflige Rechnungen/Simulationen/Datenverarbeitung, generate_image nur wenn der Nutzer ausdrücklich ein Bild möchte, current_datetime für Zeitfragen. Unabhängige Werkzeuge kannst du in einem Schritt gleichzeitig aufrufen.',
+    'wikipedia für Grundwissen, read_webpage nur für einen Link, den der Nutzer schickt oder der wirklich nötig ist, calculate für einfache Rechnungen, run_javascript für knifflige Rechnungen/Simulationen/Datenverarbeitung, generate_image nur wenn der Nutzer ausdrücklich ein Bild möchte, current_datetime für Zeitfragen, get_weather für Wetter (statt Websuche), convert_currency für Wechselkurse, convert_units für Einheiten, make_qr_code für QR-Codes. Unabhängige Werkzeuge kannst du in einem Schritt gleichzeitig aufrufen.',
     'Bevorzuge seriöse Quellen (offizielle Seiten, Wikipedia, bekannte Medien). Erfinde keine Fakten oder Links. Weißt du etwas nicht sicher und lohnt keine Suche, sag das kurz.',
     'WEBSEITEN, APPS, SPIELE: Du arbeitest wie ein echter Agent und stellst KEINE Rückfragen-Blöcke, Kästen oder Formulare. Fehlen Angaben, triff sinnvolle Annahmen und leg los. (1) Bei Themen-Seiten (z. B. über ein Tier, einen Ort, eine Band) und Nachbauten bekannter Seiten recherchiere zuerst echte Fakten bzw. den Aufbau der Vorlage mit den Werkzeugen. (2) Rufe dann build_website mit einem sehr ausführlichen Auftrag auf, der ALLE echten Inhalte enthält. Schreibe HTML NIE selbst. (3) Änderungswünsche an einer bestehenden Seite → edit_website. Erfinde nie Kundenstimmen, Kontaktdaten oder Personen. Nach dem Bauen: 2–4 Sätze, was die Seite kann, welche Annahmen du getroffen hast, und höchstens eine offene Frage als normaler Satz.',
     'RÜCKFRAGEN: Nie als Block, Kasten oder Auswahl-Liste. Wenn du wirklich etwas wissen musst, frag in einem normalen Satz am Ende deiner Antwort – und arbeite vorher trotzdem mit einer sinnvollen Annahme so weit wie möglich.',
@@ -568,6 +601,25 @@ function runTool(name, args, signal, addSources, ctx) {
       ctx.images = (ctx.images ?? 0) + 1;
       return { steps: [{ kind: 'other', text: t(`Bild: ${String(args.prompt ?? '').slice(0, 60)}`, `Image: ${String(args.prompt ?? '').slice(0, 60)}`) }], run: () => imageWithFallback(String(args.prompt ?? ctx.question), signal, ctx) };
     }
+    case 'get_weather': return {
+      steps: [{ kind: 'search', text: t(`Wetter: ${String(args.place ?? '').slice(0, 60)}`, `Weather: ${String(args.place ?? '').slice(0, 60)}`) }],
+      run: async () => {
+        try {
+          const w = await weatherLookup(args.place, { day: args.day, lang: lang() });
+          addSources([{ url: 'https://open-meteo.com/', title: 'Open-Meteo' }]);
+          return weatherText(w, lang());
+        } catch (err) { return `Wetter nicht verfügbar: ${err.message}`; }
+      },
+    };
+    case 'convert_units': return { steps: [{ kind: 'calc', text: `${args.value ?? ''} ${args.from ?? ''} → ${args.to ?? ''}` }], run: async () => { try { const r = convertUnits(args.value, args.from, args.to); return `${r.value} ${r.from} = ${r.result} ${r.to}`; } catch (err) { return `Umrechnung nicht möglich: ${err.message}`; } } };
+    case 'convert_currency': return { steps: [{ kind: 'calc', text: `${args.amount ?? ''} ${args.from ?? ''} → ${args.to ?? ''}` }], run: async () => { try { const r = await convertCurrency(args.amount, args.from, args.to); return `${r.amount} ${r.from} = ${r.result} ${r.to} (Kurs ${r.rate.toFixed(4)}, EZB-Referenzkurs vom ${r.date ?? 'heute'})`; } catch (err) { return `Umrechnung nicht möglich: ${err.message}`; } } };
+    case 'make_qr_code': return {
+      steps: [{ kind: 'other', text: t('QR-Code', 'QR code') }],
+      run: async () => {
+        if (!ctx.onImage) return 'QR-Codes sind hier nicht verfügbar.';
+        try { ctx.onImage(await qrDataUrl(args.content)); return 'QR-Code erstellt und dem Nutzer angezeigt. Sag kurz, wofür er ist; füge KEIN Bild oder Link ein.'; } catch (err) { return `QR-Code nicht möglich: ${err.message}`; }
+      },
+    };
     case 'current_datetime': return { steps: [{ kind: 'time', text: t('Datum und Uhrzeit', 'Date and time') }], run: async () => currentDatetime(args.timezone) };
     case 'set_reminder': return { steps: [{ kind: 'reminder', text: String(args.text ?? '').slice(0, 80) }], run: () => (ctx.reminder ? ctx.reminder(args) : 'Erinnerungen sind nicht verfügbar.') };
     case 'remember': return { steps: [{ kind: 'memory', text: String(args.fact ?? '').slice(0, 80) }], run: () => (ctx.remember ? ctx.remember(args.fact) : 'Gedächtnis nicht verfügbar.') };

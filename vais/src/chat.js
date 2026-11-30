@@ -17,6 +17,7 @@ import { get, run, all, purgeChats, getSetting, logEvent } from './db.js';
 import { t, lang } from './i18n.js';
 import { currentUser, HttpError, wrap, errorHandler } from './auth.js';
 import { runAgent, quickReaction, isQuick } from './agent.js';
+import { detectInstant, instantAnswer } from './localtools.js';
 import { launchJob, jobsFor } from './jobs.js';
 import { classifyTask } from './agentloop.js';
 import { profile, personalFor, instructionsPrompt, remember } from './profile.js';
@@ -418,12 +419,15 @@ chat.post('/stream', wrap(async (req, res) => {
   const qLang = detectLang(lastText, lang());
   const apexPlain = model === 'agent' && !quick && !hasImages && !attached && row.mode !== 'life';
   const local = apexPlain ? smallTalkReply(lastText, qLang, { first: firstTurn }) : null;
-  const kbHit = apexPlain && !local && !req.body?.fresh ? knowledgeAnswer(lastText, qLang) : null;
-  const cacheRule = apexPlain && !local && !kbHit
+  // Werkzeuge ohne KI: Rechnen, Einheiten, Währungen, Wetter, QR-Code, Datum/Uhrzeit → sofort, ohne Credits
+  const instantKind = apexPlain && !local ? detectInstant(lastText)?.tool ?? null : null;
+  const instantP = instantKind ? instantAnswer(lastText, ['de', 'en'].includes(lang()) ? lang() : qLang).catch(() => null) : Promise.resolve(null);
+  const kbHit = apexPlain && !local && !instantKind && !req.body?.fresh ? knowledgeAnswer(lastText, qLang) : null;
+  const cacheRule = apexPlain && !local && !kbHit && !instantKind
     ? cacheEligible(lastText, { history: firstTurn ? 0 : userTurns - 1, attachments: attached, images: hasImages, mode: row.mode })
     : { ok: false };
   // Kurze Nachrichten: keine Prüf- oder FAQ-Runde vor dem Modell. Sonst läuft das parallel.
-  const safetyP = (quick || trivial || local) ? Promise.resolve(null) : checkText(lastText, row.modality === 'image' ? 'image' : 'prompt');
+  const safetyP = (quick || trivial || local || (instantKind && instantKind !== 'qr')) ? Promise.resolve(null) : checkText(lastText, row.modality === 'image' ? 'image' : 'prompt');
   const faqP = quick || req.body?.fresh || !['direct', 'agent'].includes(row.mode) || row.modality === 'image' || hasImages ? Promise.resolve(null) : faqMatch(lastText).catch(() => null);
   const personalP = personalFor(req.user.id);
   // Eigene Anweisungen verändern die Antwort → dann nie aus dem Speicher
@@ -434,8 +438,9 @@ chat.post('/stream', wrap(async (req, res) => {
   lap('pruefung');
   // Eigene Antwort vom Admin (FAQ): passt die Frage, kommt sofort diese Antwort – ohne KI, kostet nichts
   const faq = blocked ? null : await faqP;
-  const cacheHit = blocked || faq ? null : await cacheP;
-  const free = !!(faq || local || kbHit || cacheHit); // kostet keine Credits und keine KI-Anfrage
+  const instant = blocked || faq ? null : await instantP;
+  const cacheHit = blocked || faq || instant ? null : await cacheP;
+  const free = !!(faq || local || kbHit || cacheHit || instant); // kostet keine Credits und keine KI-Anfrage
   // Viele Konten aus demselben Netz (Limit-Diebstahl): großzügige Grenze pro Netz und Tag
   if (!blocked && !free && kind && !isUnlimited(req.user)) ipAnswerQuota(req.ip, 'answer', L.budget);
   // „Denken“: gründlicher nachdenken lassen – kostet den Zuschlag für lange Antworten (nicht bei ApeX und Bildern)
@@ -540,9 +545,17 @@ chat.post('/stream', wrap(async (req, res) => {
   }
 
   // Ohne KI: Smalltalk, Grundwissen-FAQ oder gespeicherte Antwort – sofort, ohne Credits
-  if (local || kbHit || cacheHit) {
+  if (local || kbHit || cacheHit || instant) {
     let answer;
     if (local) { answer = local; cacheCount('smalltalk'); }
+    else if (instant) {
+      answer = instant.answer;
+      cacheCount('tools');
+      steps.push({ kind: { weather: 'search', currency: 'calc', units: 'calc', calc: 'calc', time: 'time', qr: 'other' }[instant.tool] ?? 'other', text: { weather: t('Wetter', 'Weather'), currency: t('Währungsrechner', 'Currency converter'), units: t('Einheiten umrechnen', 'Unit converter'), calc: t('Rechner', 'Calculator'), time: t('Datum und Uhrzeit', 'Date and time'), qr: t('QR-Code', 'QR code') }[instant.tool] ?? t('Werkzeug', 'Tool') });
+      out(`${JSON.stringify({ step: steps.at(-1) })}\n`);
+      if (instant.sources?.length) onSources(instant.sources);
+      if (instant.image) { images.push(instant.image); out(`${JSON.stringify({ image: instant.image })}\n`); }
+    }
     else if (kbHit) { answer = kbHit.answer; faqHit = true; cacheCount('knowledgeDirect'); out(`${JSON.stringify({ faq: true })}\n`); }
     else {
       answer = cacheHit.answer;
