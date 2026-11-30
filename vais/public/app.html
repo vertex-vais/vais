@@ -109,6 +109,23 @@
           </div>
         </div>
       </section>
+      <section class="board prem-board" id="premium" hidden>
+        <div class="board-inner">
+          <p class="prem-badge"><span data-en="Demo · nothing is charged yet">Demo · es wird noch nichts berechnet</span></p>
+          <h1 class="board-title prem-title" data-en="ApeX Premium">ApeX Premium</h1>
+          <p class="board-sub" data-en="More credits, more images, bigger agent tasks and new features first. Pick the plan that fits you.">Mehr Credits, mehr Bilder, größere Agent-Aufgaben und neue Funktionen zuerst. Such dir den Plan aus, der zu dir passt.</p>
+          <div class="seg prem-cycle" role="radiogroup" aria-label="Abrechnung" data-en-aria-label="Billing" id="prem-cycle">
+            <button type="button" role="radio" data-cycle="month" aria-checked="true" data-en="Monthly">Monatlich</button>
+            <button type="button" role="radio" data-cycle="year" aria-checked="false"><span data-en="Yearly">Jährlich</span> <em class="prem-save">−20 %</em></button>
+          </div>
+          <div class="prem-plans" id="prem-plans"></div>
+          <h2 class="stat-h" data-en="Compare plans">Pläne vergleichen</h2>
+          <div class="prem-compare-wrap"><table class="prem-compare" id="prem-compare"></table></div>
+          <h2 class="stat-h" data-en="Questions">Fragen</h2>
+          <div class="prem-faq" id="prem-faq"></div>
+          <p class="prem-foot" data-en="Premium is a preview. Buying is not possible yet and nothing changes in your account. Prices may still change.">Premium ist eine Vorschau. Kaufen geht noch nicht, und an deinem Konto ändert sich nichts. Preise können sich noch ändern.</p>
+        </div>
+      </section>
       <section class="board konto" id="konto" hidden>
         <div class="board-inner">
           <h1 class="board-title" data-en="Account balance">Kontostand</h1>
@@ -227,9 +244,9 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v8M8 12h8"/><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.5A9 9 0 1 1 21 12Z"/></svg>
         <span data-en="New chat">Neuer Chat</span><kbd class="kbd" aria-hidden="true">⇧⌘O</kbd>
       </button>
-      <button class="drawer-item" id="d-translate">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h8M8 3v2M10 5c0 4-2.5 7-6 8.5M6 9c1 2 3 3.5 5.5 4.5"/><path d="m13 21 4-9 4 9M14.5 18h5"/></svg>
-        <span data-en="Translator">Übersetzer</span>
+      <button class="drawer-item" id="d-premium">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.2 5.3L20 9l-4.4 3.8L17 18.5 12 15.6 7 18.5l1.4-5.7L4 9l5.8-.7z"/></svg>
+        <span>Premium</span><em class="demo-pill" data-en="Demo">Demo</em>
       </button>
       <button class="drawer-item" id="d-konto">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18a1 1 0 0 1 1 1v2"/><rect x="3" y="7.5" width="18" height="12" rx="2.5"/><path d="M16 13.5h2"/></svg>
@@ -435,6 +452,13 @@
         </button>
       </div>
       <div class="settings-body">
+        <section class="set-group">
+          <h3 data-en="Tools">Werkzeuge</h3>
+          <button type="button" class="set-tool" id="set-translate">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h8M8 3v2M10 5c0 4-2.5 7-6 8.5M6 9c1 2 3 3.5 5.5 4.5"/><path d="m13 21 4-9 4 9M14.5 18h5"/></svg>
+            <span><b data-en="Live translator">Live-Übersetzer</b><small data-en="Two people, two languages – speak or type, ApeX translates and reads aloud.">Zwei Leute, zwei Sprachen – sprechen oder tippen, ApeX übersetzt und liest vor.</small></span>
+          </button>
+        </section>
         <section class="set-group">
           <h3 data-en="Appearance">Darstellung</h3>
           <div class="seg" role="radiogroup" aria-label="Design" data-en-aria-label="Theme" id="set-theme">
@@ -649,6 +673,20 @@
       </form>
     </section>
     <section data-pane="members" class="team-pane" hidden><div id="team-members"></div></section>
+  </div>
+
+  <div class="sheet prem-checkout" id="prem-checkout" hidden>
+    <div class="sheet-backdrop" data-prem-close></div>
+    <div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="prem-co-title">
+      <div class="sheet-grip" aria-hidden="true"></div>
+      <div class="settings-head">
+        <h2 id="prem-co-title" data-en="Checkout">Kasse</h2>
+        <button class="card-btn" data-prem-close aria-label="Schließen" data-en-aria-label="Close">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="prem-co-body" id="prem-co-body"></div>
+    </div>
   </div>
 
   <div class="tr" id="tr" hidden role="dialog" aria-modal="true" aria-labelledby="tr-title">
