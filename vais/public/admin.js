@@ -762,7 +762,7 @@ function renderUserKeys(data) {
   const keys = data.keys ?? [];
   $('#uk-table').innerHTML = keys.length ? `<thead><tr>
       <th>${t('Nutzer', 'User')}</th><th>${t('Anbieter', 'Provider')}</th><th>Key</th><th>${t('Status', 'Status')}</th>
-      <th>${t('Letzter Fehler', 'Last error')}</th><th>${t('Nutzung', 'Usage')}</th><th>${t('Erstellt', 'Created')}</th><th></th></tr></thead><tbody>${keys.map((k) => {
+      <th>${t('Letzter Fehler', 'Last error')}</th><th>${t('Sichtbarkeit', 'Visibility')}</th><th>${t('Nutzung', 'Usage')}</th><th>${t('Erstellt', 'Created')}</th><th></th></tr></thead><tbody>${keys.map((k) => {
     const st = UK_STATE[k.adminDisabled ? 'admin' : !k.userEnabled ? 'off' : k.status] ?? UK_STATE.ok;
     const full = revealed.get(k.id);
     return `<tr>
@@ -771,6 +771,7 @@ function renderUserKeys(data) {
       <td><code>${esc(full ?? k.masked)}</code></td>
       <td><span class="uk-state ${st[0]}">${esc(st[1])}</span></td>
       <td class="uk-err">${esc(k.lastError || '–')}</td>
+      <td>${k.visibility === 'public' ? `💙 ${t('Öffentlich', 'Public')}<br><small class="muted">${t('für andere', 'for others')}: ${num(k.poolRequests)} · ${t('heute', 'today')} ${num(k.poolToday)}/${num(k.poolDaily)}</small>` : t('Privat', 'Private')}${k.poolNotice ? `<br><small class="muted">${esc(k.poolNotice)}</small>` : ''}</td>
       <td>${num(k.requests)}${k.lastUsed ? `<br><small class="muted">${when(k.lastUsed)}</small>` : ''}</td>
       <td>${when(k.created)}</td>
       <td><span class="uk-actions">

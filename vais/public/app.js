@@ -3616,62 +3616,66 @@ const PLANS = [
     perks: [
       t('100 Credits pro Tag', '100 credits per day'),
       t('20 Bilder pro Tag', '20 images per day'),
-      t('Agent-Modus mit Websuche', 'Agent mode with web search'),
+      t('Agent-Modus mit Websuche (bis 8 Schritte)', 'Agent mode with web search (up to 8 steps)'),
       t('Rechner, Wetter, Währungen, QR-Codes gratis', 'Calculator, weather, currencies, QR codes free'),
-      t('Eigene API-Keys: Antworten kosten 0 Credits', 'Own API keys: answers cost 0 credits'),
+      t('2 eigene API-Keys + Cursor-Key', '2 own API keys + Cursor key'),
     ],
   },
   {
-    id: 'plus', name: 'Plus', month: 4.99, year: 47.88,
+    id: 'plus', name: 'Plus', month: 7.99, year: 76.70,
     tag: t('Für jeden Tag', 'For every day'),
     perks: [
       t('400 Credits pro Tag (4×)', '400 credits per day (4×)'),
       t('60 Bilder pro Tag', '60 images per day'),
+      t('Agent-Aufgaben bis 12 Schritte', 'Agent tasks up to 12 steps'),
+      t('1 Hintergrund-Agent gleichzeitig', '1 background agent at a time'),
       t('Vorrang, wenn viel los ist', 'Priority when it gets busy'),
-      t('Tiefe Recherche zum halben Preis', 'Deep research at half price'),
-      t('Längeres Gedächtnis und längere Chats', 'Longer memory and longer chats'),
-      t('+25 % Credits bei eigenen API-Keys', '+25 % credits with own API keys'),
+      t('5 eigene API-Keys + Cursor-Key', '5 own API keys + Cursor key'),
     ],
   },
   {
-    id: 'pro', name: 'Pro', month: 12.99, year: 124.68, popular: true,
+    id: 'pro', name: 'Pro', month: 19.99, year: 191.90, popular: true,
     tag: t('Für Power-User', 'For power users'),
     perks: [
-      t('1.500 Credits pro Tag (15×)', '1,500 credits per day (15×)'),
-      t('200 Bilder pro Tag in HD', '200 HD images per day'),
-      t('Höchste Priorität und schnellste Antworten', 'Top priority and fastest answers'),
-      t('Größere Agent-Aufgaben (bis 20 Schritte)', 'Bigger agent tasks (up to 20 steps)'),
-      t('Webseiten und Apps ohne Größen-Deckel', 'Websites and apps without size cap'),
-      t('Frühzugang: Desktop-Agent und Routinen', 'Early access: desktop agent and routines'),
+      t('1.200 Credits pro Tag (12×)', '1,200 credits per day (12×)'),
+      t('150 Bilder pro Tag in HD', '150 HD images per day'),
+      t('Agent-Aufgaben bis 20 Schritte', 'Agent tasks up to 20 steps'),
+      t('2 Hintergrund-Agenten gleichzeitig', '2 background agents at a time'),
+      t('Höchste Priorität und Frühzugang zum Desktop-Agenten', 'Top priority and early access to the desktop agent'),
+      t('10 eigene API-Keys + Cursor-Key', '10 own API keys + Cursor key'),
     ],
   },
   {
-    id: 'ultra', name: 'Ultra', month: 29.99, year: 287.88,
-    tag: t('Alles, was geht', 'Everything there is'),
+    id: 'ultra', name: 'Ultra', month: 44.99, year: 431.90,
+    tag: t('Für Profis und kleine Teams', 'For pros and small teams'),
     perks: [
-      t('Praktisch unbegrenzte Credits (faire Nutzung)', 'Practically unlimited credits (fair use)'),
-      t('500 Bilder pro Tag in HD', '500 HD images per day'),
-      t('Mehrere Hintergrund-Agenten gleichzeitig', 'Several background agents at once'),
-      t('Alle Beta-Funktionen als Erstes', 'All beta features first'),
-      t('Team bis 5 Personen', 'Team of up to 5 people'),
-      t('Persönlicher Support', 'Personal support'),
+      t('3.000 Credits pro Tag (30×)', '3,000 credits per day (30×)'),
+      t('300 Bilder pro Tag in HD', '300 HD images per day'),
+      t('Agent-Aufgaben bis 30 Schritte', 'Agent tasks up to 30 steps'),
+      t('4 Hintergrund-Agenten gleichzeitig', '4 background agents at a time'),
+      t('Team bis 3 Personen, alle Beta-Funktionen zuerst', 'Team of up to 3 people, all beta features first'),
+      t('20 eigene API-Keys + Cursor-Key', '20 own API keys + Cursor key'),
     ],
   },
 ];
 const PREM_ROWS = [
-  [t('Credits pro Tag', 'Credits per day'), ['100', '400', '1.500', '∞*']],
-  [t('Bilder pro Tag', 'Images per day'), ['20', '60', '200 HD', '500 HD']],
+  [t('Credits pro Tag', 'Credits per day'), ['100', '400', '1.200', '3.000']],
+  [t('Bilder pro Tag', 'Images per day'), ['20', '60', '150 HD', '300 HD']],
   [t('Agent-Schritte pro Auftrag', 'Agent steps per task'), ['8', '12', '20', '30']],
+  [t('Hintergrund-Agenten gleichzeitig', 'Background agents at once'), ['–', '1', '2', '4']],
+  [t('Eigene API-Keys', 'Own API keys'), ['2', '5', '10', '20']],
+  [t('Cursor-Key (zusätzlich)', 'Cursor key (extra)'), ['✓', '✓', '✓', '✓']],
   [t('Vorrang bei Andrang', 'Priority when busy'), ['–', '✓', '✓✓', '✓✓✓']],
-  [t('Tiefe Recherche', 'Deep research'), ['8 Cr.', '4 Cr.', '2 Cr.', t('frei', 'free')]],
+  [t('Tiefe Recherche', 'Deep research'), ['8 Cr.', '6 Cr.', '4 Cr.', '3 Cr.']],
   [t('Werkzeuge ohne KI (Rechner, Wetter …)', 'Tools without AI (calculator, weather …)'), [t('gratis', 'free'), t('gratis', 'free'), t('gratis', 'free'), t('gratis', 'free')]],
-  [t('Bonus bei eigenen API-Keys', 'Bonus with own API keys'), ['–', '+25 %', '+50 %', '+100 %']],
   [t('Desktop-Agent (Frühzugang)', 'Desktop agent (early access)'), ['–', '–', '✓', '✓']],
-  [t('Team-Plätze', 'Team seats'), ['1', '1', '1', '5']],
+  [t('Team-Plätze', 'Team seats'), ['1', '1', '1', '3']],
 ];
 const PREM_FAQ = [
   [t('Kann ich Premium schon kaufen?', 'Can I buy Premium already?'), t('Noch nicht. Das hier ist eine Vorschau. Du kannst dir alles ansehen und den Kauf ausprobieren, aber es wird nichts berechnet und an deinem Konto ändert sich nichts.', 'Not yet. This is a preview. You can look at everything and try the checkout, but nothing is charged and nothing changes in your account.')],
+  [t('Gibt es unbegrenzt?', 'Is there an unlimited plan?'), t('Nein. Jede Anfrage kostet echtes Geld für Server und KI. Deshalb hat jeder Plan feste Tagesgrenzen – auch Ultra. So bleibt ApeX fair und bezahlbar.', 'No. Every request costs real money for servers and AI. That is why every plan has fixed daily limits – Ultra too. This keeps ApeX fair and affordable.')],
   [t('Was sind Credits?', 'What are credits?'), t('Jede Antwort kostet ein paar Credits, aufwendige Sachen wie Bilder, Recherche oder Webseiten etwas mehr. Jeden Tag um Mitternacht gibt es neue. Rechner, Wetter, Währungen und QR-Codes kosten nichts.', 'Every answer costs a few credits, bigger things like images, research or websites a bit more. New credits arrive every day at midnight. Calculator, weather, currencies and QR codes cost nothing.')],
+  [t('Wie viele eigene API-Keys darf ich hinzufügen?', 'How many own API keys can I add?'), t('Free 2, Plus 5, Pro 10, Ultra 20. Einen Cursor-Key kannst du in jedem Plan zusätzlich speichern.', 'Free 2, Plus 5, Pro 10, Ultra 20. You can add a Cursor key on top in every plan.')],
   [t('Bleibt Free kostenlos?', 'Will Free stay free?'), t('Ja. ApeX bleibt für alle kostenlos nutzbar. Premium ist nur ein Extra für alle, die mehr brauchen.', 'Yes. ApeX stays free for everyone. Premium is just an extra for those who need more.')],
   [t('Kann ich jederzeit kündigen?', 'Can I cancel any time?'), t('Ja, wenn Premium startet, kannst du monatlich kündigen. Beim Jahresplan sparst du 20 %.', 'Yes, once Premium launches you can cancel monthly. The yearly plan saves you 20 %.')],
 ];
@@ -4083,13 +4087,31 @@ function paintOwnKeys(data) {
   }
   paintOwnKeyForm();
   const keys = data.keys ?? [];
+  ownKeyData = data;
+  const cnt = $('#set-ownkeys-count');
+  if (cnt && Number.isFinite(data.max)) {
+    const full = (data.used ?? 0) >= data.max;
+    cnt.hidden = false;
+    cnt.classList.toggle('full', full);
+    cnt.innerHTML = `<b>${t(`${data.used ?? 0} von ${data.max} Keys`, `${data.used ?? 0} of ${data.max} keys`)}</b> · ${escapeHtml(t('Cursor-Key immer zusätzlich', 'Cursor key always extra'))}${full ? `<br><small>${escapeHtml(t('Limit im Free-Plan erreicht. Mit Premium gehen bald mehr Keys (Plus 5, Pro 10, Ultra 20).', 'Free plan limit reached. Premium will soon allow more keys (Plus 5, Pro 10, Ultra 20).'))} <a href="#premium" data-ok-premium>${escapeHtml(t('Premium ansehen', 'See Premium'))}</a></small>` : ''}`;
+  }
+  $('#set-ownkeys-supporter').hidden = !data.supporter;
+  const chatKeys = keys.filter((k) => k.provider !== 'cursor');
+  $('#set-ownkey-direct-row').hidden = !chatKeys.length;
+  $('#set-ownkey-direct').checked = !!data.direct;
   const ago = (ts) => new Date(ts).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   $('#set-ownkeys').innerHTML = keys.length ? keys.map((k) => {
     const st = OWN_STATE[k.adminDisabled ? 'admin' : !k.enabled ? 'off' : k.status] ?? OWN_STATE.ok;
     const used = k.requests ? `${k.requests} ${t('Anfragen', 'requests')}${k.lastUsed ? ` · ${t('zuletzt', 'last')} ${ago(k.lastUsed)}` : ''}` : t('noch nicht benutzt', 'not used yet');
     return `<li>
-      <span class="ok-main"><b data-ok-label="${k.id}"></b><small>${escapeHtml(k.providerLabel)} · ${escapeHtml(k.masked)}${k.model ? ` · ${escapeHtml(k.model)}` : ''}</small><small>${escapeHtml(used)}</small>${k.lastError && k.status !== 'ok' ? `<small data-ok-err="${k.id}"></small>` : ''}</span>
+      <span class="ok-main"><b data-ok-label="${k.id}"></b><small>${escapeHtml(k.providerLabel)} · ${escapeHtml(k.masked)}${k.model ? ` · ${escapeHtml(k.model)}` : ''}</small><small>${escapeHtml(used)}</small>${k.lastError && k.status !== 'ok' ? `<small data-ok-err="${k.id}"></small>` : ''}${k.visibility === 'public' ? `<small class="ok-pool">💙 ${escapeHtml(t(`Öffentlich · für andere genutzt: ${k.poolRequests}× (heute ${k.poolToday} von ${k.poolDaily})`, `Public · used for others: ${k.poolRequests}× (today ${k.poolToday} of ${k.poolDaily})`))}</small>` : ''}${k.poolNotice ? `<small class="ok-notice">${escapeHtml(k.poolNotice)}</small>` : ''}</span>
       <span class="ok-state ${st[0]}">${escapeHtml(st[1]())}</span>
+      ${k.canPublic && !k.adminDisabled ? `<button type="button" class="ok-toggle ok-vis" data-ok-vis="${k.id}" data-pub="${k.visibility === 'public' ? '1' : ''}">${k.visibility === 'public' ? t('Wieder privat', 'Make private') : t('Öffentlich machen', 'Make public')}</button>` : `<span class="ok-priv">${escapeHtml(t('Privat', 'Private'))}</span>`}
+      ${okConsentFor === k.id ? `<div class="ok-consent">
+        <p>${escapeHtml(t('Öffentlich heißt: Du spendest deinen Key für alle. ApeX darf ihn dann auch für Anfragen von anderen Nutzern verwenden – das verbraucht dein Kontingent beim Anbieter. Pro Tag höchstens', 'Public means: you donate your key to everyone. ApeX may then use it for other users’ requests too – this uses your quota at the provider. At most'))} ${k.poolDaily} ${escapeHtml(t('Anfragen für andere. Dein Key bleibt geheim, niemand sieht ihn. Du kannst ihn jederzeit wieder privat machen oder löschen – das wirkt sofort.', 'requests for others per day. Your key stays secret, nobody sees it. You can make it private again or delete it at any time – it takes effect immediately.'))}</p>
+        <label class="ok-check"><input type="checkbox" data-ok-consent="${k.id}"> <span>${escapeHtml(t('Ich bin einverstanden, dass andere ApeX-Nutzer meinen Key nutzen.', 'I agree that other ApeX users may use my key.'))}</span></label>
+        <div class="ok-consent-btns"><button type="button" class="ok-toggle" data-ok-cancel>${t('Abbrechen', 'Cancel')}</button><button type="button" class="btn ok-share" data-ok-share="${k.id}" disabled>${t('Öffentlich teilen 💙', 'Share publicly 💙')}</button></div>
+      </div>` : ''}
       ${k.adminDisabled ? '' : `<button type="button" class="ok-toggle" data-ok-toggle="${k.id}" data-on="${k.enabled ? '1' : ''}">${k.enabled ? t('Ausschalten', 'Turn off') : t('Einschalten', 'Turn on')}</button>`}
       <button type="button" class="ok-del" data-ok-del="${k.id}" aria-label="${t('Löschen', 'Delete')}">${t('Löschen', 'Delete')}</button>
     </li>`;
@@ -4101,6 +4123,8 @@ function paintOwnKeys(data) {
     if (e) e.textContent = k.lastError;
   }
 }
+let ownKeyData = null;
+let okConsentFor = null;
 function paintOwnKeyForm() {
   const p = ownKeyProviders.find((x) => x.id === $('#set-ownkey-provider')?.value);
   $('#set-ownkey-extra').hidden = !p?.needsEndpoint;
@@ -4136,6 +4160,22 @@ $('#set-ownkey-form')?.addEventListener('submit', async (e) => {
     setMsg(form, err.message, 'error');
   } finally { btn.disabled = false; }
 });
+$('#set-ownkeys')?.addEventListener('change', (e) => {
+  const c = e.target.closest('[data-ok-consent]');
+  if (c) $(`[data-ok-share="${c.dataset.okConsent}"]`).disabled = !c.checked;
+});
+$('#set-ownkey-direct')?.addEventListener('change', async (e) => {
+  try {
+    paintOwnKeys(await post('/api/own-keys/direct', { direct: e.target.checked }));
+    toast(e.target.checked ? t('Ab jetzt alles direkt über deine API – ohne gespeicherte Antworten.', 'From now on everything goes directly via your API – no saved answers.') : t('Antwort-Speicher ist wieder an.', 'Answer cache is on again.'));
+  } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
+});
+$('#set-ownkeys-count')?.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-ok-premium]')) return;
+  e.preventDefault();
+  closeSettings();
+  go('#premium');
+});
 $('#set-ownkeys')?.addEventListener('click', async (e) => {
   const del = e.target.closest('[data-ok-del]');
   const tog = e.target.closest('[data-ok-toggle]');
@@ -4146,6 +4186,20 @@ $('#set-ownkeys')?.addEventListener('click', async (e) => {
       toast(t('Key gelöscht.', 'Key deleted.'));
     } else if (tog) {
       paintOwnKeys(await post('/api/own-keys/toggle', { id: Number(tog.dataset.okToggle), enabled: !tog.dataset.on }));
+    } else if (e.target.closest('[data-ok-vis]')) {
+      const b = e.target.closest('[data-ok-vis]');
+      if (b.dataset.pub) { okConsentFor = null; paintOwnKeys(await post('/api/own-keys/visibility', { id: Number(b.dataset.okVis), visibility: 'private' })); toast(t('Key ist wieder privat.', 'Key is private again.')); }
+      else { okConsentFor = Number(b.dataset.okVis); paintOwnKeys(ownKeyData); }
+    } else if (e.target.closest('[data-ok-cancel]')) {
+      okConsentFor = null; paintOwnKeys(ownKeyData);
+    } else if (e.target.closest('[data-ok-share]')) {
+      const id = Number(e.target.closest('[data-ok-share]').dataset.okShare);
+      const ok = $(`[data-ok-consent="${id}"]`)?.checked === true;
+      if (!ok) return;
+      okConsentFor = null;
+      paintOwnKeys(await post('/api/own-keys/visibility', { id, visibility: 'public', consent: true }));
+      haptic('success');
+      toast(t('Danke! Dein Key hilft jetzt allen 💙', 'Thank you! Your key now helps everyone 💙'));
     }
   } catch (err) { toast(err.message); }
 });

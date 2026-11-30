@@ -17,6 +17,7 @@ import { Router } from 'express';
 import { all, get, run } from './db.js';
 import { t } from './i18n.js';
 import { encryptSecret, decryptSecret, maskKey, testPlainKey } from './providerKeys.js';
+import { isUnlimited } from './config.js';
 
 export const USER_PROVIDERS = {
   groq: { label: 'Groq', hint: 'console.groq.com/keys' },
@@ -25,8 +26,18 @@ export const USER_PROVIDERS = {
   mistral: { label: 'Mistral', hint: 'console.mistral.ai/api-keys' },
   cerebras: { label: 'Cerebras', hint: 'cloud.cerebras.ai' },
   custom: { label: 'Eigener Endpunkt (OpenAI-kompatibel)', labelEn: 'Own endpoint (OpenAI-compatible)', needsEndpoint: true },
+  // Cursor (Programmier-Agent): immer erlaubt, zählt nicht zur Grenze, höchstens einer, nie öffentlich
+  cursor: { label: 'Cursor (Programmier-Agent)', labelEn: 'Cursor (coding agent)', hint: 'cursor.com/dashboard → Integrations', extra: true },
 };
-export const MAX_KEYS_PER_USER = 10;
+// Wie viele eigene Schlüssel pro Plan (ohne Cursor). Premium ist noch eine Demo → alle haben „free“.
+// Admins im Testmodus: ohne Plan-Grenze (nur die technische Obergrenze MAX_KEYS_PER_USER).
+export const KEY_LIMITS = { free: 2, plus: 5, pro: 10, ultra: 20 };
+export const MAX_KEYS_PER_USER = 25;
+export const planOf = () => 'free';
+export function keyLimitFor(user, unlimited = false) {
+  if (unlimited) return MAX_KEYS_PER_USER;
+  return KEY_LIMITS[planOf(user)] ?? KEY_LIMITS.free;
+}
 const KEY_RE = /^[\x21-\x7e]{16,400}$/;
 
 await run(`CREATE TABLE IF NOT EXISTS user_api_keys (
@@ -48,6 +59,12 @@ await run(`CREATE TABLE IF NOT EXISTS user_api_keys (
   created_at INTEGER NOT NULL
 )`);
 await run('CREATE INDEX IF NOT EXISTS user_api_keys_user ON user_api_keys (user_id)');
+// Öffentlich gespendete Schlüssel (Pool für alle) und ihr Verbrauch für andere
+for (const col of ['visibility TEXT', 'consent_at INTEGER', 'pool_requests INTEGER NOT NULL DEFAULT 0', 'pool_day TEXT', 'pool_day_count INTEGER NOT NULL DEFAULT 0', 'pool_notice TEXT']) {
+  try { await run(`ALTER TABLE user_api_keys ADD COLUMN ${col}`); } catch { /* gibt es schon */ }
+}
+// Pro Nutzer: „Immer direkt über meine API“ (kein Antwort-Speicher)
+await run('CREATE TABLE IF NOT EXISTS user_key_prefs (user_id INTEGER PRIMARY KEY, direct INTEGER NOT NULL DEFAULT 0, updated_at INTEGER)');
 // Protokoll: jeder Blick eines Admins auf einen vollständigen Nutzer-Schlüssel
 await run(`CREATE TABLE IF NOT EXISTS user_key_reveals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -134,7 +151,7 @@ export async function testOwnKey({ provider, key, baseUrl, model }, fetchImpl = 
 // ── Laufzeit: welche eigenen Schlüssel gelten für die aktuelle Anfrage ─────
 // Pro Anfrage ein eigenes Objekt (usedOwn/usedPlatform), die entschlüsselten Schlüssel kurz zwischengespeichert.
 export const userKeyStore = new AsyncLocalStorage();
-const plainByUser = new Map(); // userId → { at, keys: [{ id, provider, key, baseUrl, model, label }] }
+const plainByUser = new Map(); // userId → { at, keys: [{ id, provider, key, baseUrl, model, label }], direct }
 const COOL = new Map(); // key id → bis wann pausiert (voll/ungültig)
 const CACHE_MS = 60_000;
 
@@ -143,24 +160,35 @@ function forget(userId) { plainByUser.delete(Number(userId)); }
 async function plainKeysOf(userId) {
   const id = Number(userId);
   const hit = plainByUser.get(id);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.keys;
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit;
   const rows = await all('SELECT id, provider, label, secret, base_url, model_name FROM user_api_keys WHERE user_id = ? AND enabled = 1 AND admin_disabled = 0 ORDER BY id', id);
   const keys = [];
   for (const r of rows) {
     const key = decryptSecret(r.secret);
     if (key && USER_PROVIDERS[r.provider]) keys.push({ id: Number(r.id), provider: r.provider, key, label: r.label, baseUrl: r.base_url || null, model: r.model_name || null });
   }
-  plainByUser.set(id, { at: Date.now(), keys });
+  const pref = await get('SELECT direct FROM user_key_prefs WHERE user_id = ?', id).catch(() => null);
+  const entry = { at: Date.now(), keys, direct: Number(pref?.direct) === 1 };
+  plainByUser.set(id, entry);
   if (plainByUser.size > 2000) plainByUser.delete(plainByUser.keys().next().value);
-  return keys;
+  return entry;
 }
 
 // Kontext für eine Anfrage. ownOnly = keine ApeX-Schlüssel als Ersatz (z. B. wenn die Credits leer sind).
 export async function contextFor(userId) {
-  const keys = userId ? await plainKeysOf(userId).catch(() => []) : [];
-  return { userId: Number(userId) || null, keys, usedOwn: false, usedPlatform: false, ownOnly: false };
+  const entry = userId ? await plainKeysOf(userId).catch(() => ({ keys: [], direct: false })) : { keys: [], direct: false };
+  // direct: „Immer direkt über meine API“ – gilt nur, solange mindestens ein eigener Schlüssel aktiv ist
+  const keys = entry.keys.filter((k) => !USER_PROVIDERS[k.provider]?.extra); // Cursor-Key nur für den Programmier-Agenten
+  return { userId: Number(userId) || null, keys, direct: !!entry.direct && keys.length > 0, usedOwn: false, usedPlatform: false, usedPool: false, ownOnly: false };
 }
 export const currentKeyContext = () => userKeyStore.getStore() ?? null;
+// Eigener Cursor-Key des Nutzers (für seinen Programmier-Agenten, auf seine eigenen Kosten)
+export async function ownCursorKey(userId) {
+  if (!userId) return null;
+  const entry = await plainKeysOf(userId).catch(() => null);
+  const k = entry?.keys?.find((x) => x.provider === 'cursor' && (COOL.get(x.id) ?? 0) <= Date.now());
+  return k ? { key: k.key, ownId: k.id } : null;
+}
 // Express-Middleware: nach der Anmeldung (req.user) – alles Weitere läuft mit den eigenen Schlüsseln
 export function withUserKeys(req, res, next) {
   if (!req.user?.id) return next();
@@ -180,7 +208,73 @@ export function noteUsed(kind) {
   const ctx = currentKeyContext();
   if (!ctx) return;
   if (kind === 'own') ctx.usedOwn = true;
+  else if (kind === 'pool') { ctx.usedPool = true; ctx.usedPlatform = true; } // Spender-Schlüssel: kostet normal Credits
   else ctx.usedPlatform = true;
+}
+// Antwort-Speicher für diese Anfrage aus? (eigene Schlüssel + „Immer direkt über meine API“)
+export const directMode = () => !!currentKeyContext()?.direct;
+
+// ── Pool: öffentlich gespendete Schlüssel ─────────────────────────
+// Andere Nutzer dürfen sie nutzen (nach den eigenen Schlüsseln, vor den ApeX-Schlüsseln).
+// Fair: pro Schlüssel höchstens POOL_DAILY Anfragen pro Tag, der am wenigsten genutzte zuerst.
+// Eigene Endpunkte (custom) sind nie öffentlich: Nachrichten anderer gingen sonst an einen fremden Server.
+export const POOL_PROVIDERS = ['groq', 'openrouter', 'gemini', 'mistral', 'cerebras'];
+export const POOL_DAILY = Math.max(1, Number(process.env.POOL_DAILY_PER_KEY) || 150);
+const POOL_TRIES = 2;
+let poolCache = { at: 0, keys: [] };
+const POOL_COOL = new Map(); // key id → Pause bis
+const utcDay = (now = Date.now()) => new Date(now).toISOString().slice(0, 10);
+async function poolKeys() {
+  if (Date.now() - poolCache.at < 60_000) return poolCache.keys;
+  const rows = await all(`SELECT id, user_id, provider, secret, pool_day, pool_day_count FROM user_api_keys
+    WHERE visibility = 'public' AND enabled = 1 AND admin_disabled = 0 ORDER BY id`).catch(() => []);
+  const keys = [];
+  for (const r of rows) {
+    if (!POOL_PROVIDERS.includes(r.provider)) continue;
+    const key = decryptSecret(r.secret);
+    if (key) keys.push({ id: Number(r.id), userId: Number(r.user_id), provider: r.provider, key, day: r.pool_day, count: Number(r.pool_day_count) || 0, pool: true });
+  }
+  poolCache = { at: Date.now(), keys };
+  return keys;
+}
+const forgetPool = () => { poolCache = { at: 0, keys: [] }; };
+// Gespendete Schlüssel für einen Anbieter, die gerade dran sein dürfen (nie die eigenen des Anfragenden)
+export async function poolKeysFor(provider, userId = currentKeyContext()?.userId, now = Date.now()) {
+  if (!POOL_PROVIDERS.includes(provider) || !Number(userId)) return []; // nur für Anfragen von angemeldeten Nutzern (nicht für Prüfungen im Hintergrund)
+  const today = utcDay(now);
+  return (await poolKeys())
+    .filter((k) => k.provider === provider && k.userId !== Number(userId) && (POOL_COOL.get(k.id) ?? 0) <= now)
+    .map((k) => ({ ...k, today: k.day === today ? k.count : 0 }))
+    .filter((k) => k.today < POOL_DAILY)
+    .sort((a, b) => a.today - b.today)
+    .slice(0, POOL_TRIES);
+}
+export async function hasPoolKeys(provider) { return (await poolKeysFor(provider)).length > 0; }
+export const poolKeysCached = (provider, userId = currentKeyContext()?.userId) => (Date.now() - poolCache.at >= 60_000 && poolKeys().catch(() => {}), POOL_PROVIDERS.includes(provider)
+  ? poolCache.keys.filter((k) => k.provider === provider && k.userId !== Number(userId) && (POOL_COOL.get(k.id) ?? 0) <= Date.now()).length : 0);
+// Ergebnis eines Aufrufs mit einem gespendeten Schlüssel: zählen, bei Problemen pausieren oder aus dem Pool nehmen (mit Hinweis an den Spender)
+export function notePoolResult(k, status, message = '', now = Date.now()) {
+  const today = utcDay(now);
+  const cached = poolCache.keys.find((x) => x.id === k.id);
+  if (cached) { if (cached.day !== today) { cached.day = today; cached.count = 0; } cached.count += 1; }
+  const msg = String(message || '').replace(/\s+/g, ' ').trim().slice(0, 160);
+  let notice = null;
+  let makePrivate = false;
+  if (status === 401 || status === 403) {
+    makePrivate = true;
+    notice = t(`Dein Schlüssel wurde vom Anbieter abgelehnt (${status}) und ist deshalb wieder privat. Prüfe ihn und schalte ihn danach wieder auf öffentlich.`, `Your key was rejected by the provider (${status}) and is private again. Check it and switch it back to public afterwards.`);
+    POOL_COOL.set(k.id, now + 24 * 3600_000);
+  } else if (status === 429) {
+    const daily = /per[- ]?day|daily|TPD|RPD|quota/i.test(msg);
+    POOL_COOL.set(k.id, daily ? nextMidnightUtc() : now + 5 * 60_000);
+    if (daily) notice = t('Dein gespendeter Schlüssel war für heute voll. Er pausiert im Pool bis Mitternacht (UTC) – für dich selbst funktioniert er weiter, sobald der Anbieter wieder freigibt.', 'Your donated key was full for today. It pauses in the pool until midnight (UTC).');
+  } else if (status === 0) {
+    POOL_COOL.set(k.id, now + 60_000);
+  }
+  run(`UPDATE user_api_keys SET pool_requests = pool_requests + 1,
+      pool_day_count = CASE WHEN pool_day = ? THEN pool_day_count + 1 ELSE 1 END, pool_day = ?,
+      pool_notice = COALESCE(?, pool_notice)${makePrivate ? ", visibility = 'private', status = 'error'" : ''} WHERE id = ?`,
+  today, today, notice, k.id).then(() => { if (makePrivate) { forgetPool(); } }).catch(() => {});
 }
 
 const nextMidnightUtc = () => { const d = new Date(); d.setUTCHours(24, 0, 0, 0); return d.getTime(); };
@@ -228,22 +322,42 @@ function rowForUser(r) {
     requests: Number(r.requests) || 0,
     lastUsed: r.last_used ? Number(r.last_used) : null,
     created: Number(r.created_at),
+    visibility: r.visibility === 'public' ? 'public' : 'private',
+    canPublic: POOL_PROVIDERS.includes(r.provider),
+    poolRequests: Number(r.pool_requests) || 0,
+    poolToday: r.pool_day === utcDay() ? Number(r.pool_day_count) || 0 : 0,
+    poolDaily: POOL_DAILY,
+    poolNotice: r.pool_notice || null,
   };
 }
 export const providersPublic = () => Object.entries(USER_PROVIDERS).map(([id, p]) => ({ id, label: p.label, labelEn: p.labelEn ?? p.label, hint: p.hint ?? null, needsEndpoint: !!p.needsEndpoint }));
 
-export async function listOwnKeys(userId) {
+export async function listOwnKeys(userId, limit = KEY_LIMITS.free) {
   const rows = await all('SELECT * FROM user_api_keys WHERE user_id = ? ORDER BY id', Number(userId));
-  return { providers: providersPublic(), keys: rows.map(rowForUser), max: MAX_KEYS_PER_USER };
+  const pref = await get('SELECT direct FROM user_key_prefs WHERE user_id = ?', Number(userId)).catch(() => null);
+  const keys = rows.map(rowForUser);
+  const counted = keys.filter((k) => !USER_PROVIDERS[k.provider]?.extra).length;
+  return { providers: providersPublic(), keys, max: limit, used: counted, plan: 'free', limits: KEY_LIMITS, direct: Number(pref?.direct) === 1, supporter: keys.some((k) => k.visibility === 'public' && k.enabled), poolDaily: POOL_DAILY };
 }
 
-export async function addOwnKey(userId, { provider, label: labelRaw, key: keyRaw, baseUrl, model } = {}, { fetchImpl = globalThis.fetch, resolve = lookup } = {}) {
+export async function addOwnKey(userId, { provider, label: labelRaw, key: keyRaw, baseUrl, model } = {}, { fetchImpl = globalThis.fetch, resolve = lookup, limit = KEY_LIMITS.free } = {}) {
   const spec = USER_PROVIDERS[provider];
   if (!spec) throw fail(t('Diesen Anbieter gibt es hier nicht.', 'This provider is not supported here.'));
   const key = String(keyRaw ?? '').trim();
   if (!KEY_RE.test(key)) throw fail(t('Das sieht nicht wie ein Schlüssel aus.', 'That does not look like a key.'));
-  const count = Number((await get('SELECT COUNT(*) n FROM user_api_keys WHERE user_id = ?', Number(userId)))?.n ?? 0);
-  if (count >= MAX_KEYS_PER_USER) throw fail(t(`Du kannst höchstens ${MAX_KEYS_PER_USER} eigene Schlüssel speichern.`, `You can save at most ${MAX_KEYS_PER_USER} own keys.`));
+  if (spec.extra) {
+    // Cursor: immer erlaubt (zählt nicht mit), aber nur einer
+    const has = await get('SELECT id FROM user_api_keys WHERE user_id = ? AND provider = ?', Number(userId), provider);
+    if (has) throw fail(t('Du hast schon einen Cursor-Key gespeichert. Lösche ihn zuerst, wenn du einen neuen willst.', 'You already saved a Cursor key. Delete it first if you want a new one.'));
+  } else {
+    const extras = Object.keys(USER_PROVIDERS).filter((p) => USER_PROVIDERS[p].extra);
+    const count = Number((await get(`SELECT COUNT(*) n FROM user_api_keys WHERE user_id = ? AND provider NOT IN (${extras.map(() => '?').join(', ')})`, Number(userId), ...extras))?.n ?? 0);
+    const max = Math.min(Number(limit) || KEY_LIMITS.free, MAX_KEYS_PER_USER);
+    if (count >= max) {
+      throw fail(t(`Du hast schon ${count} von ${max} Keys – mehr geht im Free-Plan nicht. Mit Premium kannst du bald mehr Keys hinzufügen (Plus 5, Pro 10, Ultra 20). Einen Cursor-Key kannst du immer zusätzlich speichern.`,
+        `You already have ${count} of ${max} keys – that is the Free plan limit. With Premium you will soon be able to add more (Plus 5, Pro 10, Ultra 20). You can always add a Cursor key on top.`), 403);
+    }
+  }
   let label = String(labelRaw ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!label) label = `${spec.label.replace(/\s*\(.*\)$/, '')} ••••${key.slice(-4)}`.slice(0, 40);
   let base = null;
@@ -282,12 +396,31 @@ async function ownRow(userId, idRaw) {
   if (!row) throw fail(t('Schlüssel nicht gefunden.', 'Key not found.'), 404);
   return row;
 }
+// „Immer direkt über meine API“: kein Antwort-Speicher (weder lesen noch schreiben)
+export async function setDirectMode(userId, direct) {
+  await run('INSERT INTO user_key_prefs (user_id, direct, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET direct = excluded.direct, updated_at = excluded.updated_at', Number(userId), direct ? 1 : 0, Date.now());
+  forget(userId);
+}
+// Privat ↔ öffentlich (spenden). Öffentlich nur mit ausdrücklicher Zustimmung, nie für eigene Endpunkte.
+export async function setOwnKeyVisibility(userId, idRaw, visibility, consent = false) {
+  const row = await ownRow(userId, idRaw);
+  const pub = visibility === 'public';
+  if (pub) {
+    if (!POOL_PROVIDERS.includes(row.provider)) throw fail(t('Eigene Endpunkte können nicht öffentlich geteilt werden.', 'Own endpoints cannot be shared publicly.'));
+    if (consent !== true) throw fail(t('Bitte bestätige zuerst, dass andere deinen Schlüssel nutzen dürfen.', 'Please confirm first that others may use your key.'));
+    if (Number(row.admin_disabled) === 1) throw fail(t('Dieser Schlüssel wurde vom Admin deaktiviert.', 'This key was disabled by an admin.'), 403);
+  }
+  await run(`UPDATE user_api_keys SET visibility = ?, consent_at = ?, pool_notice = NULL WHERE id = ?`, pub ? 'public' : 'private', pub ? Date.now() : null, row.id);
+  POOL_COOL.delete(Number(row.id));
+  forgetPool(); // wirkt sofort
+}
 export async function setOwnKeyEnabled(userId, idRaw, enabled) {
   const row = await ownRow(userId, idRaw);
   if (enabled && Number(row.admin_disabled) === 1) throw fail(t('Dieser Schlüssel wurde vom Admin deaktiviert.', 'This key was disabled by an admin.'), 403);
   await run('UPDATE user_api_keys SET enabled = ? WHERE id = ?', enabled ? 1 : 0, row.id);
   COOL.delete(Number(row.id));
   forget(userId);
+  forgetPool();
 }
 // Endgültig löschen (keine Kopie, kein Papierkorb). Das Einsichts-Protokoll behält nur Anbieter und letzte 4 Zeichen.
 export async function removeOwnKey(userId, idRaw) {
@@ -295,10 +428,12 @@ export async function removeOwnKey(userId, idRaw) {
   await run('DELETE FROM user_api_keys WHERE id = ?', row.id);
   COOL.delete(Number(row.id));
   forget(userId);
+  forgetPool();
 }
 export async function removeAllOwnKeys(userId) {
   await run('DELETE FROM user_api_keys WHERE user_id = ?', Number(userId));
   forget(userId);
+  forgetPool();
 }
 
 // ── Admin ──────────────────────────────────────────────────────────
@@ -328,6 +463,7 @@ export async function adminSetUserKeyDisabled(idRaw, disabled) {
   await run('UPDATE user_api_keys SET admin_disabled = ? WHERE id = ?', disabled ? 1 : 0, id);
   COOL.delete(id);
   forget(row.user_id);
+  forgetPool();
   return { id, userId: Number(row.user_id), provider: row.provider, masked: `••••${row.last4}` };
 }
 
@@ -344,21 +480,31 @@ export function ownKeysRouter({ currentUser, HttpError, wrap, errorHandler }) {
   const wrapErr = (fn) => wrap(async (req, res) => {
     try { await fn(req, res); } catch (err) { if (err instanceof HttpError || !err?.status || err.status >= 500) throw err; throw new HttpError(err.status, err.message); }
   });
-  r.get('/', wrapErr(async (req, res) => res.json(await listOwnKeys(req.user.id))));
+  const lim = (req) => keyLimitFor(req.user, isUnlimited(req.user));
+  const list = (req) => listOwnKeys(req.user.id, lim(req));
+  r.get('/', wrapErr(async (req, res) => res.json(await list(req))));
   r.post('/', wrapErr(async (req, res) => {
-    const out = await addOwnKey(req.user.id, { provider: String(req.body?.provider ?? ''), label: req.body?.label, key: req.body?.key, baseUrl: req.body?.baseUrl, model: req.body?.model });
-    res.json({ ok: true, warning: out.warning, added: { id: out.key.id, masked: out.key.masked }, ...(await listOwnKeys(req.user.id)) });
+    const out = await addOwnKey(req.user.id, { provider: String(req.body?.provider ?? ''), label: req.body?.label, key: req.body?.key, baseUrl: req.body?.baseUrl, model: req.body?.model }, { limit: lim(req) });
+    res.json({ ok: true, warning: out.warning, added: { id: out.key.id, masked: out.key.masked }, ...(await list(req)) });
   }));
   r.post('/toggle', wrapErr(async (req, res) => {
     await setOwnKeyEnabled(req.user.id, req.body?.id, req.body?.enabled === true);
-    res.json({ ok: true, ...(await listOwnKeys(req.user.id)) });
+    res.json({ ok: true, ...(await list(req)) });
+  }));
+  r.post('/direct', wrapErr(async (req, res) => {
+    await setDirectMode(req.user.id, req.body?.direct === true);
+    res.json({ ok: true, ...(await list(req)) });
+  }));
+  r.post('/visibility', wrapErr(async (req, res) => {
+    await setOwnKeyVisibility(req.user.id, req.body?.id, req.body?.visibility === 'public' ? 'public' : 'private', req.body?.consent === true);
+    res.json({ ok: true, ...(await list(req)) });
   }));
   r.post('/remove', wrapErr(async (req, res) => {
     await removeOwnKey(req.user.id, req.body?.id);
-    res.json({ ok: true, ...(await listOwnKeys(req.user.id)) });
+    res.json({ ok: true, ...(await list(req)) });
   }));
   if (errorHandler) r.use(errorHandler);
   return r;
 }
 
-export function resetOwnKeyState() { COOL.clear(); plainByUser.clear(); }
+export function resetOwnKeyState() { COOL.clear(); plainByUser.clear(); POOL_COOL.clear(); forgetPool(); }

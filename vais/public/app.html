@@ -564,6 +564,12 @@
         <section class="set-group" id="set-ownkeys-group">
           <h3 data-en="Own API keys">Eigene API-Keys</h3>
           <p class="set-hint" data-en="Use your own free key (e.g. from Groq or Google AI Studio). ApeX then uses your key first for your requests – answers over your own key cost no credits. If your key is full, ApeX’s keys step in.">Nutze deinen eigenen kostenlosen Key (z. B. von Groq oder Google AI Studio). ApeX nimmt für deine Anfragen dann zuerst deinen Key – Antworten über deinen eigenen Key kosten keine Credits. Ist dein Key voll, springen die Keys von ApeX ein.</p>
+          <p class="ok-count" id="set-ownkeys-count" hidden></p>
+          <p class="ok-supporter" id="set-ownkeys-supporter" hidden><span>💙 Unterstützer</span><small data-en="Thank you! You share a key with everyone and help keep ApeX free.">Danke! Du teilst einen Key mit allen und hilfst, dass ApeX kostenlos bleibt.</small></p>
+          <label class="set-switch" id="set-ownkey-direct-row" hidden>
+            <span><b data-en="Always directly via my API">Immer direkt über meine API</b><small data-en="On: every answer comes fresh from your own API – no saved answers are used and your answers are never saved for others. Off (default): frequent questions may come instantly from the answer cache.">An: Jede Antwort kommt frisch über deine eigene API – es werden keine gespeicherten Antworten genutzt und deine Antworten nie für andere gespeichert. Aus (Standard): Häufige Fragen können sofort aus dem Antwort-Speicher kommen.</small></span>
+            <input type="checkbox" id="set-ownkey-direct" role="switch">
+          </label>
           <ul class="mem-list ok-list" id="set-ownkeys"></ul>
           <form id="set-ownkey-form" class="set-form" novalidate>
             <label class="set-row"><span data-en="Provider">Anbieter</span><select class="input set-select" id="set-ownkey-provider"></select></label>
