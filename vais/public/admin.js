@@ -606,7 +606,9 @@ const REASON_LABEL = {
 };
 async function loadFeedback() {
   try {
-    const { models } = await api('feedback');
+    const { models, notes = [] } = await api('feedback');
+    $('#feedback-notes').innerHTML = notes.length ? notes.map((n) => `<li><p>${esc(n.text)}</p><small>${esc(new Date(n.at).toLocaleString(LOCALE, { dateStyle: 'short', timeStyle: 'short' }))}</small></li>`).join('')
+      : `<li class="adm-empty">${t('Noch keine Nachrichten.', 'No messages yet.')}</li>`;
     $('#feedback').innerHTML = models.length ? models.map((m) => {
       const total = m.up + m.down;
       const pct = total ? Math.round((m.up / total) * 100) : 0;
