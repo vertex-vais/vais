@@ -1,5 +1,6 @@
-// Öffentliche Status-Seite (/status): Welche Modelle sind gerade frei, welche voll?
-// Zeigt keine Schlüssel und keine Nutzerdaten.
+// Öffentliche Status-Seite (/status, /api/status): nur der allgemeine Zustand („KI: ok/eingeschränkt/gestört“),
+// keine Modell- oder Anbieternamen, keine Schlüssel, keine Nutzerdaten. Die Details (Anbieter, Modelle,
+// Telegram) gibt es nur für Admins/Mods unter /api/admin/status.
 import { get } from './db.js';
 import { maintenance, maintenanceText } from './maintenance.js';
 import { lang } from './i18n.js';
@@ -8,7 +9,7 @@ import { listModels, demoMode } from './models.js';
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LABEL = { openrouter: 'OpenRouter', groq: 'Groq', gemini: 'Google', cerebras: 'Cerebras', mistral: 'Mistral', pollinations: 'Pollinations (Bilder)', demo: 'Demo' };
 
-async function snapshot() {
+export async function snapshot() {
   const models = (await listModels()).filter((m) => !m.paid);
   const groups = new Map();
   for (const m of models) {
@@ -33,16 +34,31 @@ async function snapshot() {
   return { state: m.on ? 'maintenance' : state, maintenance: m.on ? maintenanceText(m) : null, free, total, demo: demoMode, providers: list, last24h: { answers: a, errors: e, successRate: a + e ? Math.round((a / (a + e)) * 1000) / 10 : 100 }, telegram: globalThis.__vaisTelegram ? { on: !!globalThis.__vaisTelegram.on, webhook: !!globalThis.__vaisTelegram.webhook, ...(globalThis.__vaisTelegram.webhook ? {} : { problem: String(globalThis.__vaisTelegram.error ?? '').slice(0, 120) || null }) } : null, checkedAt: new Date().toISOString() };
 }
 
+const AI_LABEL = { ok: ['ok', 'ok'], partial: ['eingeschränkt', 'limited'], down: ['gestört', 'disrupted'], maintenance: ['Wartung', 'maintenance'] };
+export function publicStatus(full) {
+  const ai = full.state;
+  return {
+    state: full.state,
+    ai,
+    aiLabel: AI_LABEL[ai]?.[0] ?? ai,
+    aiLabelEn: AI_LABEL[ai]?.[1] ?? ai,
+    maintenance: full.maintenance,
+    demo: full.demo,
+    last24h: full.last24h,
+    checkedAt: full.checkedAt,
+  };
+}
+
 export async function statusPage(req, res) {
-  const data = await snapshot();
+  const data = publicStatus(await snapshot());
   res.set('Cache-Control', 'no-cache');
   if (req.path.startsWith('/api/')) return res.json(data);
   const en = lang() !== 'de';
   const T = (de, e2) => (en ? e2 : de);
   const head = {
     ok: ['✓', T('Alles läuft', 'All systems running')],
-    partial: ['!', T('Einige Modelle sind gerade voll', 'Some models are busy right now')],
-    down: ['✕', T('Gerade sind alle Modelle voll', 'All models are busy right now')],
+    partial: ['!', T('KI: eingeschränkt', 'AI: limited')],
+    down: ['✕', T('KI: gestört', 'AI: disrupted')],
     maintenance: ['🛠', T('Wartung', 'Maintenance')],
   }[data.state];
   const time = new Date().toLocaleTimeString(en ? 'en-US' : 'de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
@@ -70,21 +86,14 @@ export async function statusPage(req, res) {
   <h1>${T('Status', 'Status')}</h1>
   <section class="st-hero ${data.state === 'maintenance' ? 'partial' : data.state}">
     <span class="st-icon" aria-hidden="true">${head[0]}</span>
-    <div><b>${esc(head[1])}</b>${data.maintenance ? `<small>${esc(data.maintenance)}</small>` : ''}<small>${T(`${data.free} von ${data.total} Modellen frei`, `${data.free} of ${data.total} models available`)} · ${T('Stand', 'As of')} ${time}</small></div>
+    <div><b>${esc(head[1])}</b>${data.maintenance ? `<small>${esc(data.maintenance)}</small>` : ''}<small>${T(`KI: ${data.aiLabel}`, `AI: ${data.aiLabelEn}`)} · ${T('Stand', 'As of')} ${time}</small></div>
   </section>
   ${data.demo ? `<p class="st-note">${T('Demo-Modus: Es sind noch keine KI-Schlüssel eingetragen.', 'Demo mode: no AI keys configured yet.')}</p>` : ''}
   <section class="st-stats">
     <div><b>${data.last24h.answers.toLocaleString(en ? 'en-US' : 'de-DE')}</b><span>${T('Antworten (24 h)', 'Answers (24 h)')}</span></div>
     <div><b>${String(data.last24h.successRate).replace('.', en ? '.' : ',')} %</b><span>${T('ohne Fehler', 'without errors')}</span></div>
   </section>
-  ${data.providers.map((g) => {
-    const pstate = g.free === 0 ? 'down' : g.free < g.total ? 'partial' : 'ok';
-    return `<details class="st-group" ${pstate !== 'ok' ? 'open' : ''}>
-    <summary><span class="st-dot ${pstate}" aria-hidden="true"></span><b>${esc(g.label)}</b><small>${T(`${g.free}/${g.total} frei`, `${g.free}/${g.total} free`)}</small></summary>
-    <ul>${g.models.map((m) => `<li><span class="st-dot ${m.busy ? 'down' : 'ok'}" aria-hidden="true"></span><span class="st-name">${esc(m.name)}</span><small>${m.busy ? T('voll', 'busy') : T('frei', 'free')}</small></li>`).join('')}</ul>
-  </details>`;
-  }).join('')}
-  <p class="st-foot">${T('„Voll“ heißt: Das kostenlose Limit des Anbieters ist gerade erreicht. ApeX nimmt dann automatisch ein anderes Modell. Die Seite aktualisiert sich jede Minute.', '“Busy” means the provider’s free limit is reached right now. ApeX then automatically uses another model. This page refreshes every minute.')}</p>
+  <p class="st-foot">${T('„Eingeschränkt“ heißt: Ein Teil der KI ist gerade ausgelastet. ApeX weicht dann automatisch aus, Antworten können etwas länger dauern. Die Seite aktualisiert sich jede Minute.', '“Limited” means part of the AI is busy right now. ApeX then switches automatically; answers may take a little longer. This page refreshes every minute.')}</p>
   <p class="st-foot"><a href="/">ApeX</a> · <a href="/datenschutz">${T('Datenschutz', 'Privacy')}</a> · <a href="/impressum">${T('Impressum', 'Legal notice')}</a></p>
 </main>
 </body>

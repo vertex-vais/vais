@@ -956,7 +956,8 @@ function renderSteps(card, a) {
   const head = $('.work-head', box);
   head?.setAttribute('aria-expanded', String(open));
   const meta = [];
-  if (a.cost) meta.push(`${a.cost} ${a.cost === 1 ? 'Credit' : 'Credits'}`);
+  if (a.ownKey) meta.push(t('Eigener API-Key · kostenlos', 'Own API key · free'));
+  else if (a.cost) meta.push(`${a.cost} ${a.cost === 1 ? 'Credit' : 'Credits'}`);
   if (isStaffUser && a.fallback?.name) meta.push(`${t('Notfall', 'Backup')}: ${a.fallback.name}`);
   if (head) head.title = meta.join(' · ');
   const extra = $('.work-extra', box);
@@ -1108,7 +1109,7 @@ async function runSide(turnIndex, side, { fresh = false, boost = false } = {}) {
         if (msg.cached) { a.cached = true; scheduleUpdate(turnIndex, side); }
         if (msg.faq) { a.faq = true; scheduleUpdate(turnIndex, side); }
         if (msg.summarized) { a.summarized = msg.summarized; scheduleUpdate(turnIndex, side); }
-        if (msg.usage) { a.cost = msg.usage.cost || 0; creditsUnlimited = msg.usage.limit === null; creditWarning(msg.usage); }
+        if (msg.usage) { a.cost = msg.usage.cost || 0; a.ownKey = !!msg.usage.ownKey; if (msg.usage.limit !== undefined) creditsUnlimited = msg.usage.limit === null; creditWarning(msg.usage); }
         if (msg.done) finished = true;
       }
     }
@@ -3901,6 +3902,93 @@ $('#set-devices-out')?.addEventListener('click', async () => {
   try { await post('/api/auth/sessions/revoke', { others: true }); haptic('success'); toast(t('Alle anderen Geräte sind abgemeldet.', 'All other devices are signed out.')); loadDevices(); } catch (err) { toast(err.message); }
 });
 
+// Eigene API-Keys (verschlüsselt gespeichert, nur die letzten 4 Zeichen sichtbar)
+let ownKeyProviders = [];
+const OWN_STATE = {
+  ok: ['good', () => t('funktioniert', 'working')],
+  full: ['warn', () => t('gerade voll', 'currently full')],
+  error: ['bad', () => t('Fehler', 'error')],
+  admin: ['bad', () => t('vom Admin deaktiviert', 'disabled by admin')],
+  off: ['', () => t('aus', 'off')],
+};
+function paintOwnKeys(data) {
+  ownKeyProviders = data.providers ?? ownKeyProviders;
+  const sel = $('#set-ownkey-provider');
+  if (sel && sel.options.length !== ownKeyProviders.length) {
+    const cur = sel.value || 'groq';
+    const en = LANG !== 'de';
+    sel.innerHTML = ownKeyProviders.map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(en ? p.labelEn : p.label)}</option>`).join('');
+    sel.value = cur;
+  }
+  paintOwnKeyForm();
+  const keys = data.keys ?? [];
+  const ago = (ts) => new Date(ts).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  $('#set-ownkeys').innerHTML = keys.length ? keys.map((k) => {
+    const st = OWN_STATE[k.adminDisabled ? 'admin' : !k.enabled ? 'off' : k.status] ?? OWN_STATE.ok;
+    const used = k.requests ? `${k.requests} ${t('Anfragen', 'requests')}${k.lastUsed ? ` · ${t('zuletzt', 'last')} ${ago(k.lastUsed)}` : ''}` : t('noch nicht benutzt', 'not used yet');
+    return `<li>
+      <span class="ok-main"><b data-ok-label="${k.id}"></b><small>${escapeHtml(k.providerLabel)} · ${escapeHtml(k.masked)}${k.model ? ` · ${escapeHtml(k.model)}` : ''}</small><small>${escapeHtml(used)}</small>${k.lastError && k.status !== 'ok' ? `<small data-ok-err="${k.id}"></small>` : ''}</span>
+      <span class="ok-state ${st[0]}">${escapeHtml(st[1]())}</span>
+      ${k.adminDisabled ? '' : `<button type="button" class="ok-toggle" data-ok-toggle="${k.id}" data-on="${k.enabled ? '1' : ''}">${k.enabled ? t('Ausschalten', 'Turn off') : t('Einschalten', 'Turn on')}</button>`}
+      <button type="button" class="ok-del" data-ok-del="${k.id}" aria-label="${t('Löschen', 'Delete')}">${t('Löschen', 'Delete')}</button>
+    </li>`;
+  }).join('') : `<li class="mem-empty">${t('Noch kein eigener Key. Ohne Key nutzt du die Keys von ApeX mit deinem Tagesbudget.', 'No own key yet. Without one you use ApeX’s keys with your daily budget.')}</li>`;
+  for (const k of keys) {
+    const l = $(`[data-ok-label="${k.id}"]`);
+    if (l) l.textContent = k.label;
+    const e = $(`[data-ok-err="${k.id}"]`);
+    if (e) e.textContent = k.lastError;
+  }
+}
+function paintOwnKeyForm() {
+  const p = ownKeyProviders.find((x) => x.id === $('#set-ownkey-provider')?.value);
+  $('#set-ownkey-extra').hidden = !p?.needsEndpoint;
+  $('#set-ownkey-where').textContent = p?.hint ? t(`Einen kostenlosen Key bekommst du auf ${p.hint}`, `Get a free key at ${p.hint}`) : '';
+}
+async function loadOwnKeys() {
+  try {
+    const res = await fetch('/api/own-keys');
+    if (res.ok) paintOwnKeys(await res.json());
+  } catch { /* offline */ }
+}
+$('#set-ownkey-provider')?.addEventListener('change', paintOwnKeyForm);
+$('#set-ownkey-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const provider = $('#set-ownkey-provider').value;
+  const key = $('#set-ownkey-value').value.trim();
+  const baseUrl = $('#set-ownkey-base').value.trim();
+  const model = $('#set-ownkey-model').value.trim();
+  if (!key) return setMsg(form, t('Bitte einen Key einfügen.', 'Please paste a key.'), 'error');
+  if (provider === 'custom' && (!baseUrl || !model)) return setMsg(form, t('Basis-URL und Modellname eintragen.', 'Enter a base URL and a model name.'), 'error');
+  const btn = $('button[type="submit"]', form);
+  btn.disabled = true;
+  setMsg(form, t('Teste den Key …', 'Testing the key …'), '');
+  try {
+    const data = await post('/api/own-keys', { provider, key, label: $('#set-ownkey-label').value.trim(), baseUrl, model });
+    $('#set-ownkey-value').value = '';
+    $('#set-ownkey-label').value = '';
+    paintOwnKeys(data);
+    haptic('success');
+    setMsg(form, data.warning || t('Key funktioniert und ist gespeichert ✓ Deine Antworten darüber kosten keine Credits.', 'Key works and is saved ✓ Answers over it cost no credits.'), 'ok');
+  } catch (err) {
+    setMsg(form, err.message, 'error');
+  } finally { btn.disabled = false; }
+});
+$('#set-ownkeys')?.addEventListener('click', async (e) => {
+  const del = e.target.closest('[data-ok-del]');
+  const tog = e.target.closest('[data-ok-toggle]');
+  try {
+    if (del) {
+      if (!confirm(t('Diesen Key endgültig löschen?', 'Delete this key permanently?'))) return;
+      paintOwnKeys(await post('/api/own-keys/remove', { id: Number(del.dataset.okDel) }));
+      toast(t('Key gelöscht.', 'Key deleted.'));
+    } else if (tog) {
+      paintOwnKeys(await post('/api/own-keys/toggle', { id: Number(tog.dataset.okToggle), enabled: !tog.dataset.on }));
+    }
+  } catch (err) { toast(err.message); }
+});
+
 function openSettings() {
   toggleAccount(false);
   closeDrawer();
@@ -3912,6 +4000,7 @@ function openSettings() {
   loadPush();
   loadSites();
   loadDevices();
+  loadOwnKeys();
   settingsEl.querySelectorAll('.msg').forEach((m) => { m.textContent = ''; m.className = m.className.replace(/ (ok|error)$/, ''); });
   settingsEl.hidden = false;
   $('.settings-head [data-close]', settingsEl).focus();

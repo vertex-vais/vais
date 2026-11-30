@@ -12,6 +12,7 @@ import { t } from './i18n.js';
 import { getSetting, setSetting } from './db.js';
 import { keysForUser, noteFailureBySecret, peekProviderKey, getActiveProviderKey, cachedKeys, isAdminOnlyProvider, nvidiaFallbackOn } from './providerKeys.js';
 import { publicOrigin } from './canonical.js';
+import { ownKeysFor, noteOwnKeyResult, noteUsed, currentKeyContext, safeEndpoint } from './userKeys.js';
 
 const MAX_OUTPUT_TOKENS = 8192;
 const IDLE_TIMEOUT = 10_000; // ohne erstes Token in 10 s: abbrechen, ApeX nimmt das nächste Modell
@@ -170,9 +171,36 @@ export function keyUsageOf(provider, key) {
 
 // Schlüssel reihum benutzen (verteilt die Limits gleichmäßig), volle überspringen
 const turnOf = new Map();
+const isAbort = (err) => err?.name === 'AbortError' || err?.name === 'TimeoutError';
+const ownKeysError = () => Object.assign(new Error(t('Deine eigenen API-Keys sind gerade voll oder ungültig, und dein Tagesbudget ist aufgebraucht. Prüfe die Keys in den Einstellungen oder warte bis Mitternacht.', 'Your own API keys are full or invalid right now, and your daily budget is used up. Check the keys in Settings or wait until midnight.')), { status: 429, raw: 'own keys' });
 async function withKeys(provider, model, send) {
   const p = PROVIDERS[provider];
   await loadKeyUsage();
+  // Eigene Schlüssel des Nutzers (Einstellungen → „Eigene API-Keys“) zuerst. Voll/ungültig → ApeX-Schlüssel.
+  const own = ownKeysFor(provider);
+  let ownRes = null;
+  for (const k of own) {
+    let res;
+    try { res = await send(k.key); } catch (err) {
+      if (isAbort(err)) throw err;
+      noteOwnKeyResult(k, 0, err?.message);
+      continue;
+    }
+    ownRes = res;
+    if (res.ok || ![401, 403, 429].includes(res.status)) {
+      noteOwnKeyResult(k, res.ok ? 200 : res.status);
+      if (res.ok) noteUsed('own');
+      return res;
+    }
+    const body = await res.clone().json().catch(() => ({}));
+    const err = Array.isArray(body) ? body[0]?.error : body?.error;
+    noteOwnKeyResult(k, res.status, err?.message);
+  }
+  if (currentKeyContext()?.ownOnly) {
+    if (ownRes) return ownRes;
+    throw ownKeysError();
+  }
+  if (!p.keys.length && ownRes) return ownRes;
   const tried = new Set();
   const start = turnOf.get(provider) ?? 0;
   turnOf.set(provider, start + 1);
@@ -189,6 +217,7 @@ async function withKeys(provider, model, send) {
     }
     const key = free[start % free.length];
     tried.add(key);
+    noteUsed('platform');
     const res = await send(key);
     lastRes = res;
     recordKey(provider, key, res);
@@ -499,11 +528,15 @@ export async function listModels() {
   const custom = cachedKeys('custom').filter((k) => k.baseUrl && k.model).map((k) => ({
     id: `custom:${k.id}`, provider: 'custom', upstream: String(k.id), name: k.model, maker: k.label || 'Custom', icon: null, caps: ['text', 'code'],
   }));
-  if (demoMode) return custom.length ? [...DEMO_MODELS, ...custom] : DEMO_MODELS;
+  // Eigene Endpunkte des Nutzers (nur für ihn sichtbar, nur in seiner Anfrage)
+  const ownCustom = ownKeysFor('custom').filter((k) => k.baseUrl && k.model).map((k) => ({
+    id: `ucustom:${k.id}`, provider: 'ucustom', upstream: String(k.id), name: k.model, maker: k.label || 'Custom', icon: null, caps: ['text', 'code'], own: true,
+  }));
+  if (demoMode) return [...DEMO_MODELS, ...custom, ...ownCustom];
   return lists.flat()
     .map((m) => ({ ...m, busy: isBusy(m.id) }))
     .sort((a, b) => (ORDER[a.provider] ?? 9) - (ORDER[b.provider] ?? 9) || a.name.localeCompare(b.name))
-    .concat(custom);
+    .concat(custom, ownCustom);
 }
 
 // ── Ausgelastete Modelle merken und überspringen ─────────────────
@@ -512,7 +545,8 @@ const providerOf = (id) => id.split(':')[0];
 export function isBusy(id) {
   const now = Date.now();
   const provider = providerOf(id);
-  if (PROVIDERS[provider] && PROVIDERS[provider].keys.length && !freeKeys(provider, id).length) return true; // alle Schlüssel voll
+  const own = PROVIDERS[provider] ? ownKeysFor(provider).length > 0 : false;
+  if (!own && PROVIDERS[provider] && PROVIDERS[provider].keys.length && !freeKeys(provider, id).length) return true; // alle Schlüssel voll
   return (cooldown.get(`p:${provider}`) ?? 0) > now || (cooldown.get(id) ?? 0) > now;
 }
 // „quota“ allein ist kein Tageslimit (das wäre auch ein Minuten-Fehler). TPD/RPD und „per day“ bleiben.
@@ -655,8 +689,9 @@ export async function streamChat({ model, messages, signal, think = false, onTex
   const search = upstream.endsWith(SEARCH_SUFFIX);
   if (search) upstream = upstream.slice(0, -SEARCH_SUFFIX.length);
   if (provider === 'demo') return demoStream({ name: `${upstream}-demo`, messages, signal, think, onText, onReasoning });
+  if (provider === 'ucustom') return streamOwnCustom({ model, upstream, messages, signal, onText });
   const p = PROVIDERS[provider];
-  if (!p?.keys.length) throw new Error(t('Dieses Modell ist gerade nicht verfügbar.', 'This model is not available right now.'));
+  if (!p?.keys.length && !ownKeysFor(provider).length) throw new Error(t('Dieses Modell ist gerade nicht verfügbar.', 'This model is not available right now.'));
 
   const headersFor = (key) => ({
     Authorization: `Bearer ${key}`,
@@ -793,10 +828,19 @@ export const RANKING = {
   image: [/^pollinations:.*flux/i, /^pollinations:.*(z-image|zimage)/i, /^pollinations:.*(gpt-?image|nano|seedream|qwen-image|kontext)/i, /^pollinations:(?!.*sana)/i, /^pollinations:/i],
   builder: [M.gptoss120, M.qwen, M.inkling, M.nemoUltra, M.gemma31, M.flash, M.gptoss20, M.mistral],
 };
+const OWN_FIRST = new Set(['smart', 'quick', 'code', 'math', 'creative', 'helper', 'agent', 'agentFast', 'agentBackup', 'translate', 'builder']);
 // Modelle für eine Aufgabe in der Reihenfolge der Rangliste (nur kostenlose; volle nur mit includeBusy)
 export function rankModels(task, models, { cap = null, includeBusy = false, exclude = [] } = {}) {
   const out = [];
   const seen = new Set(exclude);
+  // Eigener Endpunkt des Nutzers zuerst (nur Text-Aufgaben). Geht er nicht, kommt die normale Rangliste.
+  if (OWN_FIRST.has(task)) {
+    for (const m of models) {
+      if (m.provider !== 'ucustom' || seen.has(m.id) || (cap && !m.caps.includes(cap)) || (!includeBusy && m.busy)) continue;
+      seen.add(m.id);
+      out.push(m);
+    }
+  }
   for (const re of RANKING[task] ?? RANKING.smart) {
     const hits = models
       .filter((m) => !seen.has(m.id) && !m.paid && (re.test(m.id) || re.test(String(m.name ?? ''))) && (!cap || m.caps.includes(cap)) && (includeBusy || !m.busy))
@@ -1198,10 +1242,17 @@ export async function complete({ model, messages, tools, signal, maxTokens, reas
     message.sources = sourcesFromData({ m: { ...message, content: undefined }, citations: json.citations });
     return message;
   }
+  if (provider === 'ucustom') {
+    try {
+      const message = await completeOwnCustom({ upstream, messages, guard, signal, maxTokens, stream: stallMs > 0, onDelta });
+      noteOk(model);
+      return message;
+    } finally { guard.stop(); }
+  }
   const search = upstream.endsWith(SEARCH_SUFFIX);
   if (search) upstream = upstream.slice(0, -SEARCH_SUFFIX.length);
   const p = PROVIDERS[provider];
-  if (!p?.keys.length) throw new Error(t('Dieses Modell ist gerade nicht verfügbar.', 'This model is not available right now.'));
+  if (!p?.keys.length && !ownKeysFor(provider).length) throw new Error(t('Dieses Modell ist gerade nicht verfügbar.', 'This model is not available right now.'));
   const allTools = [...(tools ?? []), ...(search ? [{ type: 'browser_search' }] : [])];
   let res;
   try {
@@ -1240,6 +1291,73 @@ export async function complete({ model, messages, tools, signal, maxTokens, reas
   message.finish = json.choices?.[0]?.finish_reason ?? null; // 'length' = abgeschnitten
   message.sources = sourcesFromData({ m: { ...message, content: undefined }, citations: json.citations });
   return message;
+}
+
+// Eigener OpenAI-kompatibler Endpunkt des Nutzers (ucustom:<id>). Ziel wird vor jedem Aufruf geprüft (SSRF),
+// Weiterleitungen sind aus. Fehler kommen als 502, damit ApeX das nächste Modell nimmt.
+function ownCustomKey(upstream) {
+  const k = ownKeysFor('custom').find((x) => String(x.id) === String(upstream));
+  if (!k?.baseUrl || !k.model) throw Object.assign(new Error(t('Dieses Modell ist gerade nicht verfügbar.', 'This model is not available right now.')), { status: 502 });
+  return k;
+}
+async function ownCustomFetch(k, body, signal) {
+  let res;
+  try {
+    const base = await safeEndpoint(k.baseUrl);
+    res = await fetch(`${base}/chat/completions`, {
+      method: 'POST', redirect: 'error', signal,
+      headers: { Authorization: `Bearer ${k.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: k.model, ...body }),
+    });
+  } catch (err) {
+    if (isAbort(err) || signal?.aborted) throw err;
+    noteOwnKeyResult(k, 0, err?.message);
+    throw Object.assign(new Error(t('Dein eigener Endpunkt ist nicht erreichbar.', 'Your own endpoint cannot be reached.')), { status: 502 });
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const err = Array.isArray(data) ? data[0]?.error : data?.error;
+    noteOwnKeyResult(k, res.status, err?.message);
+    noteProviderError({ provider: 'ucustom', model: `ucustom:${k.id}`, status: res.status, message: err?.message });
+    throw Object.assign(new Error(t(`Dein eigener Endpunkt meldet einen Fehler (${res.status}).`, `Your own endpoint returned an error (${res.status}).`)), { status: 502 });
+  }
+  noteOwnKeyResult(k, 200);
+  noteUsed('own');
+  return res;
+}
+async function completeOwnCustom({ upstream, messages, guard, signal, maxTokens, stream, onDelta }) {
+  const k = ownCustomKey(upstream);
+  let res;
+  try { res = await ownCustomFetch(k, { messages, stream, max_tokens: maxTokens || MAX_OUTPUT_TOKENS }, guard.signal); } catch (err) {
+    if (abortedByStall(err, signal)) throw stallError();
+    throw err;
+  }
+  const json = await readAnswer(res, guard, signal, onDelta);
+  const message = json.choices?.[0]?.message ?? { content: '' };
+  message.finish = json.choices?.[0]?.finish_reason ?? null;
+  message.sources = [];
+  return message;
+}
+async function streamOwnCustom({ upstream, messages, signal, onText }) {
+  const k = ownCustomKey(upstream);
+  const res = await ownCustomFetch(k, { messages, stream: true, max_tokens: MAX_OUTPUT_TOKENS }, signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000));
+  const decoder = new TextDecoder();
+  let buffer = '';
+  for await (const chunk of res.body) {
+    buffer += decoder.decode(chunk, { stream: true });
+    let nl;
+    while ((nl = buffer.indexOf('\n')) !== -1) {
+      const line = buffer.slice(0, nl).trim();
+      buffer = buffer.slice(nl + 1);
+      if (!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if (data === '[DONE]') return;
+      let json;
+      try { json = JSON.parse(data); } catch { continue; }
+      const delta = json.choices?.[0]?.delta?.content;
+      if (delta) onText(delta);
+    }
+  }
 }
 
 function friendlyError(status, message = '', p) {

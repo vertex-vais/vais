@@ -95,6 +95,12 @@ const { clientLog } = await import('./src/stability.js');
 app.use('/api/log', clientLog);
 app.use('/api/chat', chat);
 app.use('/api/admin', admin);
+// Eigene API-Keys der Nutzer (Einstellungen → „Eigene API-Keys“)
+{
+  const { ownKeysRouter } = await import('./src/userKeys.js');
+  const { HttpError, wrap, errorHandler } = await import('./src/auth.js');
+  app.use('/api/own-keys', ownKeysRouter({ currentUser, HttpError, wrap, errorHandler }));
+}
 app.use('/api/groups', groups);
 
 // Seiten: nicht eingeloggte Besucher landen beim Login
@@ -174,7 +180,7 @@ async function legalPage(res, file) {
     .replaceAll('{{NAME}}', esc(OWNER.name))
     .replaceAll('{{EMAIL}}', esc(OWNER.email))
     .replaceAll('{{ADDRESS_HTML}}', OWNER.address ? `${esc(OWNER.address).replace(/\s*[,;|]\s*/g, '<br>')}<br>` : '')
-    .replaceAll('{{DATE}}', '01.11.2026');
+    .replaceAll('{{DATE}}', '30.11.2026');
   res.type('html').send(html);
 }
 app.get('/datenschutz', (req, res) => legalPage(res, 'datenschutz.html'));

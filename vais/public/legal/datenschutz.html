@@ -67,13 +67,23 @@
 
       <p><b>Veröffentlichte Webseiten</b> (freiwillig) sind für jeden mit dem Link sichtbar, bis du sie offline nimmst. Sie laufen abgeschottet und haben keinen Zugriff auf dein Konto.</p>
 
-      <h2>6. Speicherdauer und Löschung</h2>
+      <h2 id="eigene-api-keys">6. Eigene API-Keys</h2>
+      <p>In den Einstellungen kannst du freiwillig eigene API-Keys von KI-Anbietern (z. B. Groq, OpenRouter, Google AI Studio, Mistral, Cerebras oder einem eigenen OpenAI-kompatiblen Endpunkt) hinterlegen. ApeX nutzt diese Keys dann zuerst für deine Anfragen; deine Nachrichten gehen dabei an den jeweiligen Anbieter bzw. an den von dir angegebenen Endpunkt.</p>
+      <ul>
+        <li><b>Verschlüsselt gespeichert:</b> Deine Keys werden ausschließlich verschlüsselt (AES-256-GCM) in unserer Datenbank gespeichert. In der App siehst du – und sehen Admins in der Übersicht – nur die letzten 4 Zeichen.</li>
+        <li><b>Einsicht durch Admins nur in Ausnahmefällen:</b> Ein Admin kann einen vollständigen Key ansehen, wenn das im Einzelfall nötig ist, z. B. bei einer Störung (ein Key verursacht Fehler), bei Verdacht auf Missbrauch oder wenn du Hilfe (Support) brauchst. Dafür ist ein ausdrücklicher Klick nötig, und <b>jede Einsicht wird protokolliert</b> (welcher Admin, wann, welcher Key). Ein Admin kann einen Key außerdem deaktivieren, ohne ihn anzusehen.</li>
+        <li><b>Gespeichert werden außerdem:</b> Anbieter, Bezeichnung, Zeitpunkt der Erstellung, Anzahl der Anfragen, letzte Nutzung und die letzte Fehlermeldung – damit du und wir sehen, ob der Key funktioniert.</li>
+        <li><b>Löschen jederzeit:</b> Du kannst deine Keys jederzeit in den Einstellungen ausschalten oder löschen. Das Löschen ist endgültig – der Key wird sofort aus der Datenbank entfernt und kann nicht wiederhergestellt werden. Beim Löschen deines Kontos werden alle deine Keys ebenfalls gelöscht. Im Einsichts-Protokoll bleiben nur Anbieter und die letzten 4 Zeichen.</li>
+      </ul>
+      <p>Rechtsgrundlage ist die Bereitstellung der von dir gewünschten Funktion (Art. 6 Abs. 1 lit. b DSGVO); die Einsicht im Ausnahmefall erfolgt zur Fehlerbehebung und zum Schutz vor Missbrauch (Art. 6 Abs. 1 lit. f DSGVO).</p>
+
+      <h2>7. Speicherdauer und Löschung</h2>
       <p>Deine Daten bleiben gespeichert, bis du sie löschst. In den <b>Einstellungen</b> kannst du einzelne oder alle Chats und dein ganzes Konto löschen. Abgestimmte Battles bleiben danach nur anonym (ohne Inhalt und ohne Bezug zu dir) in der Bestenliste.</p>
 
-      <h2>7. Deine Rechte</h2>
+      <h2>8. Deine Rechte</h2>
       <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15–21 DSGVO). Schreib dafür einfach an die oben genannte E-Mail-Adresse. Außerdem kannst du dich bei einer Datenschutz-Aufsichtsbehörde beschweren.</p>
 
-      <h2>8. Rechtsgrundlagen</h2>
+      <h2>9. Rechtsgrundlagen</h2>
       <p>Verarbeitung zur Bereitstellung des Dienstes (Art. 6 Abs. 1 lit. b DSGVO), zum Schutz vor Missbrauch (Art. 6 Abs. 1 lit. f DSGVO) sowie technisch notwendige Speicherung im Browser (§ 25 Abs. 2 TDDDG).</p>
     </article>
 
@@ -124,13 +134,23 @@
 
       <p><b>Published websites</b> (optional) are visible to anyone with the link until you take them offline. They run isolated and have no access to your account.</p>
 
-      <h2>6. Retention and deletion</h2>
+      <h2 id="own-api-keys">6. Own API keys</h2>
+      <p>In Settings you can optionally add your own API keys from AI providers (e.g. Groq, OpenRouter, Google AI Studio, Mistral, Cerebras or your own OpenAI-compatible endpoint). ApeX then uses these keys first for your requests; your messages are sent to that provider or to the endpoint you entered.</p>
+      <ul>
+        <li><b>Stored encrypted:</b> Your keys are only stored encrypted (AES-256-GCM) in our database. In the app you – and admins in the overview – only see the last 4 characters.</li>
+        <li><b>Admin access only in exceptional cases:</b> An admin can view a full key if needed in an individual case, e.g. a malfunction (a key causes errors), suspected abuse, or when you need support. This requires an explicit click and <b>every view is logged</b> (which admin, when, which key). An admin can also disable a key without viewing it.</li>
+        <li><b>Also stored:</b> provider, label, creation time, number of requests, last use and the last error message – so you and we can see whether the key works.</li>
+        <li><b>Delete any time:</b> You can turn off or delete your keys in Settings at any time. Deletion is permanent – the key is removed from the database immediately and cannot be restored. Deleting your account deletes all your keys as well. The view log keeps only the provider and the last 4 characters.</li>
+      </ul>
+      <p>Legal basis: providing the feature you requested (Art. 6(1)(b) GDPR); viewing in exceptional cases serves troubleshooting and abuse prevention (Art. 6(1)(f) GDPR).</p>
+
+      <h2>7. Retention and deletion</h2>
       <p>Your data is stored until you delete it. In <b>Settings</b> you can delete single chats, all chats and your whole account. Voted battles then remain only anonymously (without content and without any link to you) in the leaderboard.</p>
 
-      <h2>7. Your rights</h2>
+      <h2>8. Your rights</h2>
       <p>You have the right to access, rectification, erasure, restriction of processing, data portability and to object (Art. 15–21 GDPR). Just write to the email address above. You can also lodge a complaint with a data protection authority.</p>
 
-      <h2>8. Legal bases</h2>
+      <h2>9. Legal bases</h2>
       <p>Processing to provide the service (Art. 6(1)(b) GDPR), to prevent abuse (Art. 6(1)(f) GDPR) and strictly necessary storage in the browser (§ 25(2) TDDDG).</p>
     </article>
     <p class="legal-links"><a href="/impressum" class="l-de">Impressum</a><a href="/impressum" class="l-en">Legal notice</a> · <a href="/">ApeX</a></p>

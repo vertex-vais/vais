@@ -537,6 +537,27 @@
           <button type="button" class="btn" id="set-install" hidden data-en="Install ApeX">ApeX installieren</button>
         </section>
 
+        <section class="set-group" id="set-ownkeys-group">
+          <h3 data-en="Own API keys">Eigene API-Keys</h3>
+          <p class="set-hint" data-en="Use your own free key (e.g. from Groq or Google AI Studio). ApeX then uses your key first for your requests – answers over your own key cost no credits. If your key is full, ApeX’s keys step in.">Nutze deinen eigenen kostenlosen Key (z. B. von Groq oder Google AI Studio). ApeX nimmt für deine Anfragen dann zuerst deinen Key – Antworten über deinen eigenen Key kosten keine Credits. Ist dein Key voll, springen die Keys von ApeX ein.</p>
+          <ul class="mem-list ok-list" id="set-ownkeys"></ul>
+          <form id="set-ownkey-form" class="set-form" novalidate>
+            <label class="set-row"><span data-en="Provider">Anbieter</span><select class="input set-select" id="set-ownkey-provider"></select></label>
+            <label class="sr-only" for="set-ownkey-value" data-en="Key">Schlüssel</label>
+            <input class="input" id="set-ownkey-value" type="password" autocomplete="off" spellcheck="false" placeholder="API-Key einfügen" data-en-placeholder="Paste API key">
+            <label class="sr-only" for="set-ownkey-label" data-en="Label">Bezeichnung</label>
+            <input class="input" id="set-ownkey-label" maxlength="40" autocomplete="off" placeholder="Bezeichnung (optional)" data-en-placeholder="Label (optional)">
+            <div class="ok-extra" id="set-ownkey-extra" hidden>
+              <input class="input" id="set-ownkey-base" autocomplete="off" spellcheck="false" placeholder="Basis-URL, z. B. https://api.example.com/v1" data-en-placeholder="Base URL, e.g. https://api.example.com/v1">
+              <input class="input" id="set-ownkey-model" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Modellname" data-en-placeholder="Model name">
+            </div>
+            <p class="set-hint" id="set-ownkey-where"></p>
+            <p class="msg" role="status"></p>
+            <button class="btn" type="submit" data-en="Test and save">Testen und speichern</button>
+          </form>
+          <p class="set-hint" data-en="Your keys are stored encrypted. Only the last 4 characters are shown. Deleting is permanent. Details in the privacy policy.">Deine Keys werden verschlüsselt gespeichert, angezeigt werden nur die letzten 4 Zeichen. Löschen ist endgültig. Mehr dazu in der <a href="/datenschutz#eigene-api-keys" target="_blank" rel="noopener">Datenschutzerklärung</a>.</p>
+        </section>
+
         <section class="set-group" id="set-devices-group">
           <h3 data-en="Signed-in devices">Angemeldete Geräte</h3>
           <p class="set-hint" data-en="If you see a device you don’t know, sign it out and change your password. On a new sign-in your other devices get a notification.">Siehst du ein Gerät, das du nicht kennst, melde es ab und ändere dein Passwort. Bei einer neuen Anmeldung bekommen deine anderen Geräte eine Benachrichtigung.</p>
