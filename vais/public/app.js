@@ -703,7 +703,7 @@ function paintLabel(card, side) {
   if (a?.cached && chat.mode !== 'battle') {
     const note = document.createElement('span');
     note.className = 'fallback-tag';
-    note.title = t('Diese Frage wurde schon einmal genauso gestellt – die Antwort kam sofort aus dem Speicher und hat nichts verbraucht. ↻ erzeugt eine neue.', 'This exact question was asked before – the answer came instantly from storage and used nothing. ↻ creates a new one.');
+    note.title = t('Diese allgemeine Frage wurde schon einmal (fast) genauso gestellt – die Antwort kam sofort aus dem Speicher und hat keine Credits verbraucht. ↻ erzeugt eine neue, 👎 löscht sie aus dem Speicher.', 'This general question was asked (almost) the same way before – the answer came instantly from storage and used no credits. ↻ creates a new one, 👎 removes it from storage.');
     note.textContent = t('⚡ Sofort-Antwort', '⚡ Instant answer');
     label.append(note);
   }

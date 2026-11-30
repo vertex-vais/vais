@@ -17,6 +17,8 @@ import { maintenance, forgetMaintenance } from './maintenance.js';
 import { listReports, actOnReport, openReportCount } from './reports.js';
 import { memory, healthList, runHealthCheck } from './stability.js';
 import { faqList, faqSave, faqRemove, topQuestions } from './faq.js';
+import { cacheStats, clearCache, removeEntry as removeCacheEntry, resetStats as resetCacheStats } from './answerCache.js';
+import { knowledgeInfo } from './knowledge.js';
 import { listUnifiedKeys, listCursorKeysPublic, addProviderKey, addCursorKey, setProviderKeyEnabled, removeProviderKey, testProviderKey, testPlainKey, setNvidiaFallback } from './providerKeys.js';
 
 export const admin = Router();
@@ -188,6 +190,20 @@ admin.post('/faq/remove', adminOnly, wrap(async (req, res) => {
 admin.get('/top-questions', wrap(async (req, res) => {
   const days = [7, 30, 90].includes(Number(req.query.days)) ? Number(req.query.days) : 30;
   res.json(await topQuestions(days));
+}));
+
+// ── Antwort-Speicher und Grundwissen (spart KI-Anfragen) ─────────────
+const cachePayload = async () => ({ cache: await cacheStats(), knowledge: knowledgeInfo() });
+admin.get('/answer-cache', adminOnly, wrap(async (req, res) => res.json(await cachePayload())));
+admin.post('/answer-cache/clear', adminOnly, wrap(async (req, res) => {
+  await clearCache();
+  if (req.body?.stats) await resetCacheStats();
+  await logEvent('admin', null, 'Antwort-Speicher geleert');
+  res.json(await cachePayload());
+}));
+admin.post('/answer-cache/remove', adminOnly, wrap(async (req, res) => {
+  await removeCacheEntry(req.body?.id);
+  res.json(await cachePayload());
 }));
 
 // ── Meldungen (Admins und Mods) ──────────────────────────────────────
