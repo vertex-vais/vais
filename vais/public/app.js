@@ -3989,6 +3989,39 @@ $('#set-ownkeys')?.addEventListener('click', async (e) => {
   } catch (err) { toast(err.message); }
 });
 
+// PC verbinden (ApeX Desktop, nur wenn der Server es anbietet)
+async function loadPcs() {
+  try {
+    const res = await fetch('/api/desktop/devices');
+    $('#set-pc-group').hidden = !res.ok;
+    if (!res.ok) return;
+    const { devices } = await res.json();
+    const ago = (ts) => (ts ? new Date(ts).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–');
+    $('#set-pcs').innerHTML = devices.map((d) => `<li><span class="dev-ico" aria-hidden="true">💻</span>
+      <span><b data-pc-name="${d.id}"></b><small>${t('verbunden', 'connected')} ${ago(d.created)}${d.lastSeen ? ` · ${t('zuletzt aktiv', 'last active')} ${ago(d.lastSeen)}` : ''}</small></span>
+      <button type="button" class="dev-out" data-pc-out="${d.id}">${t('Trennen', 'Disconnect')}</button></li>`).join('');
+    for (const d of devices) { const b = $(`[data-pc-name="${d.id}"]`); if (b) b.textContent = d.name; }
+  } catch { /* offline */ }
+}
+$('#set-pc-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.currentTarget;
+  const btn = $('button[type="submit"]', form);
+  btn.disabled = true;
+  try {
+    const r = await post('/api/desktop/pair/confirm', { code: $('#set-pc-code').value });
+    $('#set-pc-code').value = '';
+    setMsg(form, t(`${r.device} ist verbunden ✓`, `${r.device} is connected ✓`), 'ok');
+    haptic('success');
+    setTimeout(loadPcs, 3000);
+  } catch (err) { setMsg(form, err.message, 'error'); } finally { btn.disabled = false; }
+});
+$('#set-pcs')?.addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-pc-out]');
+  if (!btn || !confirm(t('Diesen PC trennen? ApeX kann ihn dann nicht mehr erreichen.', 'Disconnect this PC? ApeX can no longer reach it.'))) return;
+  try { await post('/api/desktop/devices/revoke', { id: Number(btn.dataset.pcOut) }); toast(t('PC getrennt.', 'PC disconnected.')); loadPcs(); } catch (err) { toast(err.message); }
+});
+
 function openSettings() {
   toggleAccount(false);
   closeDrawer();
@@ -4001,6 +4034,7 @@ function openSettings() {
   loadSites();
   loadDevices();
   loadOwnKeys();
+  loadPcs();
   settingsEl.querySelectorAll('.msg').forEach((m) => { m.textContent = ''; m.className = m.className.replace(/ (ok|error)$/, ''); });
   settingsEl.hidden = false;
   $('.settings-head [data-close]', settingsEl).focus();

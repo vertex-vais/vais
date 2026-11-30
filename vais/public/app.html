@@ -563,6 +563,16 @@
           <p class="set-hint" data-en="If you see a device you don’t know, sign it out and change your password. On a new sign-in your other devices get a notification.">Siehst du ein Gerät, das du nicht kennst, melde es ab und ändere dein Passwort. Bei einer neuen Anmeldung bekommen deine anderen Geräte eine Benachrichtigung.</p>
           <ul class="mem-list dev-list" id="set-devices"></ul>
           <button type="button" class="btn ghost-btn" id="set-devices-out" hidden data-en="Sign out all other devices">Alle anderen Geräte abmelden</button>
+          <div class="pc-pair" id="set-pc-group" hidden>
+            <h4 data-en="Connect a PC">PC verbinden</h4>
+            <p class="set-hint" data-en="Open ApeX Desktop on your PC, tap “Show code” and enter the 6-digit code here. You can disconnect the PC at any time.">Öffne ApeX Desktop auf deinem PC, tippe auf „Code anzeigen“ und gib den 6-stelligen Code hier ein. Du kannst den PC jederzeit trennen.</p>
+            <form id="set-pc-form" class="set-form pc-form" novalidate>
+              <input class="input" id="set-pc-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456">
+              <p class="msg" role="status"></p>
+              <button class="btn" type="submit" data-en="Connect PC">PC verbinden</button>
+            </form>
+            <ul class="mem-list dev-list" id="set-pcs"></ul>
+          </div>
         </section>
 
         <section class="set-group">

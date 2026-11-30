@@ -2245,3 +2245,9 @@ body:not(.is-staff) .staff-only { display: none !important; }
 .ok-list .ok-toggle:hover { color: var(--text); }
 .ok-extra { display: grid; gap: 8px; }
 .ok-extra[hidden] { display: none; }
+
+/* PC verbinden (ApeX Desktop) */
+.pc-pair { display: grid; gap: 8px; margin-top: 8px; }
+.pc-pair[hidden] { display: none; }
+.pc-pair h4 { margin: 4px 0 0; font-size: 14px; }
+.pc-form .input { letter-spacing: 4px; font-variant-numeric: tabular-nums; }

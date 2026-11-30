@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'self'">
+<link rel="stylesheet" href="pair.css">
+<title>ApeX koppeln</title>
+</head>
+<body>
+  <img class="logo" src="../assets/apex-192.png" alt="ApeX">
+  <h1>PC mit ApeX verbinden</h1>
+  <div id="idle">
+    <p>Du bekommst einen 6-stelligen Code. Gib ihn in ApeX unter <b>Einstellungen → Geräte → „PC verbinden“</b> ein.</p>
+    <button id="start">Code anzeigen</button>
+  </div>
+  <div id="code-box" hidden>
+    <p class="code" id="code"></p>
+    <p class="muted" id="expires"></p>
+    <button id="cancel" class="ghost">Abbrechen</button>
+  </div>
+  <div id="done" hidden>
+    <p>✅ Verbunden<span id="who"></span>. Du kannst dieses Fenster schließen.</p>
+    <label class="row"><input type="checkbox" id="ask"> Vor jeder Aktion fragen (empfohlen)</label>
+    <button id="unpair" class="ghost">Trennen</button>
+  </div>
+  <p class="err" id="err"></p>
+  <script src="pair.js"></script>
+</body>
+</html>
