@@ -43,9 +43,6 @@ Diese Fragen beantwortet ApeX direkt mit eigenen Werkzeugen – sofort und ohne 
 - QR-Codes („QR-Code für https://…“)
 - Datum, Uhrzeit und Countdowns („Wie viele Tage bis Weihnachten?“)
 
-## Live-Übersetzer
-Zwei Leute, zwei Sprachen: sprechen oder tippen, ApeX übersetzt und liest vor. Zu finden in den Einstellungen unter „Werkzeuge“.
-
 ## Eigene API-Keys
 In den Einstellungen unter „Eigene API-Keys“ (Free: 2 Keys, Key für den Programmier-Agenten immer zusätzlich):
 - **Immer direkt über meine API:** Jede Antwort kommt frisch über den eigenen Key – keine gespeicherten Antworten, und nichts wird für andere gespeichert. Rechner, Wetter, Währungen und QR-Codes antworten weiter sofort.

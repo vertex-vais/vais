@@ -453,13 +453,6 @@
       </div>
       <div class="settings-body">
         <section class="set-group">
-          <h3 data-en="Tools">Werkzeuge</h3>
-          <button type="button" class="set-tool" id="set-translate">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h8M8 3v2M10 5c0 4-2.5 7-6 8.5M6 9c1 2 3 3.5 5.5 4.5"/><path d="m13 21 4-9 4 9M14.5 18h5"/></svg>
-            <span><b data-en="Live translator">Live-Übersetzer</b><small data-en="Two people, two languages – speak or type, ApeX translates and reads aloud.">Zwei Leute, zwei Sprachen – sprechen oder tippen, ApeX übersetzt und liest vor.</small></span>
-          </button>
-        </section>
-        <section class="set-group">
           <h3 data-en="Appearance">Darstellung</h3>
           <div class="seg" role="radiogroup" aria-label="Design" data-en-aria-label="Theme" id="set-theme">
             <button type="button" role="radio" data-theme-opt="system" data-en="System">System</button>
@@ -675,7 +668,7 @@
       <form class="team-form" id="team-form">
         <button type="button" class="team-ki" id="team-ki" title="KI erwähnen" data-en-title="Mention the AI">@KI</button>
         <textarea class="input" id="team-input" rows="1" maxlength="4000" placeholder="Nachricht an die Gruppe …" data-en-placeholder="Message the group …"></textarea>
-        <button type="submit" class="tr-send" aria-label="Senden" data-en-aria-label="Send">→</button>
+        <button type="submit" class="team-send" aria-label="Senden" data-en-aria-label="Send">→</button>
       </form>
     </section>
     <section data-pane="members" class="team-pane" hidden><div id="team-members"></div></section>
@@ -692,29 +685,6 @@
         </button>
       </div>
       <div class="prem-co-body" id="prem-co-body"></div>
-    </div>
-  </div>
-
-  <div class="tr" id="tr" hidden role="dialog" aria-modal="true" aria-labelledby="tr-title">
-    <div class="tr-head">
-      <h2 id="tr-title" data-en="Translator">Übersetzer</h2>
-      <button class="voice-close tr-close" id="tr-close" type="button" aria-label="Schließen" data-en-aria-label="Close">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-      </button>
-    </div>
-    <div class="tr-langs">
-      <select class="input" id="tr-a" aria-label="Sprache 1" data-en-aria-label="Language 1"></select>
-      <button type="button" class="tr-swap" id="tr-swap" aria-label="Tauschen" data-en-aria-label="Swap">⇄</button>
-      <select class="input" id="tr-b" aria-label="Sprache 2" data-en-aria-label="Language 2"></select>
-    </div>
-    <ol class="tr-log" id="tr-log"></ol>
-    <form class="tr-type" id="tr-type">
-      <input class="input" id="tr-input" autocomplete="off" placeholder="Oder hier tippen …" data-en-placeholder="Or type here …">
-      <button type="submit" class="tr-send" aria-label="Übersetzen" data-en-aria-label="Translate">→</button>
-    </form>
-    <div class="tr-mics">
-      <button type="button" class="tr-mic" id="tr-mic-a"><span class="tr-flag"></span><b></b><small data-en="tap and speak">tippen & sprechen</small></button>
-      <button type="button" class="tr-mic b" id="tr-mic-b"><span class="tr-flag"></span><b></b><small data-en="tap and speak">tippen & sprechen</small></button>
     </div>
   </div>
 
