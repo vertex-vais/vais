@@ -70,6 +70,8 @@ try { await client.execute('ALTER TABLE messages ADD COLUMN meta TEXT'); } catch
 try { await client.execute('ALTER TABLE messages ADD COLUMN feedback INTEGER'); } catch { /* gibt es schon */ }
 try { await client.execute('ALTER TABLE messages ADD COLUMN attachments TEXT'); } catch { /* gibt es schon */ }
 try { await client.execute('ALTER TABLE messages ADD COLUMN feedback_reason TEXT'); } catch { /* gibt es schon */ }
+try { await client.execute('ALTER TABLE messages ADD COLUMN feedback_text TEXT'); } catch { /* gibt es schon */ }
+try { await client.execute('ALTER TABLE messages ADD COLUMN feedback_at INTEGER'); } catch { /* gibt es schon */ }
 try { await client.execute('ALTER TABLE users ADD COLUMN blocked INTEGER'); } catch { /* gibt es schon */ }
 try { await client.execute('ALTER TABLE users ADD COLUMN daily_limit INTEGER'); } catch { /* gibt es schon */ }
 try { await client.execute('ALTER TABLE users ADD COLUMN instructions TEXT'); } catch { /* gibt es schon */ }

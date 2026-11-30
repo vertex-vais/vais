@@ -76,8 +76,11 @@ test('Gleiche Wissensfrage: zweites Mal sofort aus dem Speicher, ohne Credits; �
   assert.equal(saved.turns[0].answers[0].cached, true);
   // „Neu generieren“ fragt wieder die KI
   assert.equal((await ask(b, 'Was ist ein Regenbogen?', { fresh: true })).cached, false);
-  // 👎 auf die Sofort-Antwort → kommt nicht wieder
-  assert.equal((await b.json('/api/chat/feedback', { chatId: second.chatId, turn: 0, side: 0, value: -1, reasons: ['wrong'] })).status, 200);
+  // 👎 ohne Nachricht → abgelehnt, Sofort-Antwort bleibt
+  assert.equal((await b.json('/api/chat/feedback', { chatId: second.chatId, turn: 0, side: 0, value: -1 })).status, 400);
+  assert.equal((await ask(a, 'Was ist ein Regenbogen?')).cached, true);
+  // 👎 mit Nachricht auf die Sofort-Antwort → kommt nicht wieder
+  assert.equal((await b.json('/api/chat/feedback', { chatId: second.chatId, turn: 0, side: 0, value: -1, text: 'Stimmt so nicht.' })).status, 200);
   assert.equal((await ask(a, 'Was ist ein Regenbogen?')).cached, false);
 });
 

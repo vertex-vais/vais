@@ -366,17 +366,38 @@ test('Jugendschutz blockt gefährliche Anfragen und zeigt bei Selbstverletzung H
   assert.ok(ok.text.length > 10 && !/nicht helfen|can’t help/.test(ok.text));
 });
 
-test('👎 mit Gründen landet in der Admin-Auswertung', async () => {
+test('👎 nur mit Nachricht (max. 250 Zeichen); Nachricht landet in der Admin-Auswertung', async () => {
   const c = await signUpTester('fb@example.com');
   const first = (await c.json('/api/chat/models')).data.models.find((m) => !m.agent && m.caps.includes('text'));
   const start = await c.json('/api/chat/start', { mode: 'direct', modality: 'text', models: [first.id], title: 'FB' });
   await stream(c, start.data.id, 'Hallo');
-  assert.equal((await c.json('/api/chat/feedback', { chatId: start.data.id, turn: 0, side: 0, value: -1, reasons: ['long', 'wrong', 'quatsch'] })).status, 200);
+  const fb = (body) => c.json('/api/chat/feedback', { chatId: start.data.id, turn: 0, side: 0, value: -1, ...body });
   const a = client();
   await a.json('/api/auth/login', { email: 'admin@example.com', password: 'geheim1234' });
-  const m = (await a.json('/api/admin/feedback')).data.models.find((x) => x.model === first.id);
+  // ohne Nachricht, nur Leerzeichen oder zu lang → abgelehnt, nichts gespeichert
+  const empty = await fb({});
+  assert.equal(empty.status, 400);
+  assert.match(empty.data.error, /schreib kurz/i);
+  assert.equal((await fb({ text: '   ' })).status, 400);
+  assert.equal((await fb({ text: 'x'.repeat(251) })).status, 400);
+  assert.equal((await a.json('/api/admin/feedback')).data.models.find((x) => x.model === first.id), undefined);
+  // genau 250 geht; mit Nachricht (und optionalen Gründen) → gespeichert
+  assert.equal((await fb({ text: 'y'.repeat(250) })).status, 200);
+  assert.equal((await fb({ text: '  Zu lang und  am Thema vorbei. ', reasons: ['long', 'wrong', 'quatsch'] })).status, 200);
+  const data = (await a.json('/api/admin/feedback')).data;
+  const m = data.models.find((x) => x.model === first.id);
   assert.equal(m.down, 1);
   assert.deepEqual(m.reasons, { long: 1, wrong: 1 });
+  assert.equal(data.notes[0].text, 'Zu lang und am Thema vorbei.');
+  assert.ok(data.notes[0].at > 0 && !('email' in data.notes[0]));
+  // 👍 oder zurücknehmen braucht keine Nachricht und löscht sie
+  assert.equal((await c.json('/api/chat/feedback', { chatId: start.data.id, turn: 0, side: 0, value: 0 })).status, 200);
+  assert.equal((await a.json('/api/admin/feedback')).data.notes.some((n) => n.text.startsWith('Zu lang')), false);
+  // Oberfläche: Pflichtfeld mit 250er-Grenze und Zähler
+  const js = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
+  assert.match(js, /const FB_MAX = 250;/);
+  assert.match(js, /maxlength="\$\{FB_MAX\}" required/);
+  assert.match(js, /send\.disabled = !area\.value\.trim\(\)/);
 });
 
 test('Status-Seite ist öffentlich und verrät keine Schlüssel', async () => {

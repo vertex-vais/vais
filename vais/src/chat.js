@@ -1310,16 +1310,22 @@ chat.get('/:id', wrap(async (req, res) => {
 }));
 
 // 👍 / 👎 zu einer Antwort (1, -1 oder 0 zum Zurücknehmen)
+export const FEEDBACK_MAX = 250;
 export const FEEDBACK_REASONS = ['wrong', 'long', 'short', 'misunderstood', 'code', 'outdated', 'rude', 'language'];
 chat.post('/feedback', wrap(async (req, res) => {
   const { chatId, turn, side, value } = req.body ?? {};
   if (![1, -1, 0].includes(value) || !Number.isInteger(turn) || ![0, 1].includes(side)) throw new HttpError(400, t('Ungültige Bewertung.', 'Invalid rating.'));
   const row = await get('SELECT id FROM chats WHERE id = ? AND user_id = ?', String(chatId ?? ''), req.user.id);
   if (!row) throw new HttpError(404, t('Chat nicht gefunden.', 'Chat not found.'));
-  // Gründe beim 👎 (mehrere möglich)
+  // 👎 nur mit kurzer Nachricht (Pflicht, höchstens 250 Zeichen) – ohne Nachricht wird nichts gespeichert
+  const text = value === -1 ? String(req.body?.text ?? '').replace(/\s+/g, ' ').trim() : '';
+  if (value === -1 && !text) throw new HttpError(400, t('Bitte schreib kurz, was nicht gut war.', 'Please write briefly what was wrong.'));
+  if (text.length > FEEDBACK_MAX) throw new HttpError(400, t(`Höchstens ${FEEDBACK_MAX} Zeichen.`, `At most ${FEEDBACK_MAX} characters.`));
+  // Gründe beim 👎 (optional, mehrere möglich)
   const reasons = value === -1 && Array.isArray(req.body?.reasons)
     ? [...new Set(req.body.reasons.map(String).filter((r) => FEEDBACK_REASONS.includes(r)))].join(',') || null : null;
-  await run('UPDATE messages SET feedback = ?, feedback_reason = ? WHERE chat_id = ? AND turn = ? AND side = ?', value || null, reasons, row.id, turn, side);
+  await run('UPDATE messages SET feedback = ?, feedback_reason = ?, feedback_text = ?, feedback_at = ? WHERE chat_id = ? AND turn = ? AND side = ?',
+    value || null, reasons, text || null, value ? Date.now() : null, row.id, turn, side);
   // 👎 auf eine Antwort aus dem Antwort-Speicher (oder die dort gespeicherte Antwort) → sie kommt nicht wieder
   if (value === -1) {
     const msg = await get('SELECT meta FROM messages WHERE chat_id = ? AND turn = ? AND side = ?', row.id, turn, side);

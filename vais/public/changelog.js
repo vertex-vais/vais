@@ -3,6 +3,12 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 20, date: '2026-11-30',
+    items: [
+      ['👎', t('👎 mit kurzer Nachricht', '👎 with a short message'), t('Wenn dir eine Antwort nicht gefällt, schreib kurz, was nicht gut war (bis 250 Zeichen) – so wird ApeX besser.', 'If you dislike an answer, write briefly what was wrong (up to 250 characters) – that helps ApeX get better.')],
+    ],
+  },
+  {
     id: 19, date: '2026-11-30',
     items: [
       ['🧹', t('Aufgeräumt', 'Tidied up'), t('Keine Vorschläge mehr unter den Antworten – und Dateien oder Bilder hochladen geht vorerst nicht.', 'No more suggestions under answers – and uploading files or images is off for now.')],

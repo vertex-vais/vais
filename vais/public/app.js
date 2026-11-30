@@ -1574,24 +1574,49 @@ el.thread.addEventListener('click', async (e) => {
   haptic('tap');
 });
 
-// 👎: Was war nicht gut? (hilft zu sehen, welche Modelle wofür Kritik bekommen)
-const REASONS = () => [
-  ['wrong', t('Falsch', 'Wrong')], ['misunderstood', t('Frage nicht verstanden', 'Misunderstood')], ['long', t('Zu lang', 'Too long')],
-  ['short', t('Zu kurz', 'Too short')], ['code', t('Code geht nicht', 'Code broken')], ['outdated', t('Veraltet', 'Outdated')],
-  ['language', t('Falsche Sprache', 'Wrong language')], ['rude', t('Unpassend', 'Inappropriate')],
-];
-function renderReasons(turnIndex, side, show) {
+// 👎 nur mit kurzer Nachricht (Pflicht, max. 250 Zeichen). Abbrechen = kein 👎.
+const FB_MAX = 250;
+function renderDislikeBox(turnIndex, side, show) {
   const card = cardEl(turnIndex, side);
   if (!card) return;
-  let box = $('.fb-reasons', card);
+  let box = $('.fb-box', card);
   if (!show) { box?.remove(); return; }
-  if (!box) {
-    box = document.createElement('div');
-    box.className = 'fb-reasons';
-    ($('.card-foot', card) ?? $('.card-body', card)).after(box);
-  }
-  const a = state.chat.turns[turnIndex].answers[side];
-  box.innerHTML = `<p>${t('Was war nicht gut? (optional)', 'What was wrong? (optional)')}</p>${REASONS().map(([k, label]) => `<button type="button" class="fb-chip" data-act="reason" data-reason="${k}" aria-pressed="${(a.reasons ?? []).includes(k)}">${label}</button>`).join('')}`;
+  if (box) return box.querySelector('textarea').focus();
+  box = document.createElement('form');
+  box.className = 'fb-box';
+  box.innerHTML = `<label class="fb-label" for="fb-text-${turnIndex}-${side}">${t('Was war nicht gut? Schreib kurz eine Nachricht.', 'What was wrong? Please leave a short message.')}</label>
+    <textarea class="input fb-text" id="fb-text-${turnIndex}-${side}" rows="3" maxlength="${FB_MAX}" required placeholder="${t('z. B. „Die Antwort war falsch, weil …“', 'e.g. “The answer was wrong because …”')}"></textarea>
+    <div class="fb-row"><small class="fb-count" aria-live="polite">0/${FB_MAX}</small>
+      <button type="button" class="fb-cancel" data-act="fb-cancel">${t('Abbrechen', 'Cancel')}</button>
+      <button type="submit" class="fb-send" disabled>${t('Senden', 'Send')}</button></div>`;
+  ($('.card-foot', card) ?? $('.card-body', card)).after(box);
+  const area = box.querySelector('textarea');
+  const send = box.querySelector('.fb-send');
+  area.addEventListener('input', () => {
+    box.querySelector('.fb-count').textContent = `${area.value.length}/${FB_MAX}`;
+    send.disabled = !area.value.trim();
+  });
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = area.value.trim().slice(0, FB_MAX);
+    if (!text || send.disabled) return;
+    const a = state.chat.turns[turnIndex].answers[side];
+    send.disabled = true;
+    try {
+      await post('/api/chat/feedback', { chatId: state.chat.id, turn: turnIndex, side, value: -1, text });
+      a.feedback = -1;
+      haptic('tap');
+      updateCard(turnIndex, side);
+      cardEl(turnIndex, side)?.querySelector('[data-act="dislike"]')?.classList.add('bump');
+      box.remove();
+      toast(t('Danke! Deine Nachricht hilft ApeX besser zu werden.', 'Thanks! Your message helps ApeX get better.'));
+    } catch (err) {
+      send.disabled = false;
+      toast(err.message);
+    }
+  });
+  area.focus();
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 // ── Abstimmen ─────────────────────────────────────────────────────
@@ -1643,32 +1668,27 @@ el.thread.addEventListener('click', async (e) => {
   const a = state.chat.turns[turnIndex].answers[side];
   const act = btn.dataset.act;
 
+  if (act === 'fb-cancel') { renderDislikeBox(turnIndex, side, false); return; }
+
+  // 👎 (noch nicht gesetzt): erst die Nachricht – gespeichert wird erst beim Senden
+  if (act === 'dislike' && a.feedback !== -1) { renderDislikeBox(turnIndex, side, true); return; }
+
   if (act === 'like' || act === 'dislike') {
     const value = act === 'like' ? 1 : -1;
     const before = a.feedback ?? 0;
     a.feedback = before === value ? 0 : value;
     if (a.feedback) haptic('tap');
+    renderDislikeBox(turnIndex, side, false);
     updateCard(turnIndex, side);
     if (a.feedback) cardEl(turnIndex, side)?.querySelector(`[data-act="${act}"]`)?.classList.add('bump');
-    if (a.feedback !== -1) a.reasons = [];
     try {
-      await post('/api/chat/feedback', { chatId: state.chat.id, turn: turnIndex, side, value: a.feedback, reasons: a.reasons ?? [] });
+      await post('/api/chat/feedback', { chatId: state.chat.id, turn: turnIndex, side, value: a.feedback });
       if (a.feedback === 1) toast(t('Danke für dein Feedback 👍', 'Thanks for your feedback 👍'));
-      renderReasons(turnIndex, side, a.feedback === -1);
     } catch (err) {
       a.feedback = before;
       updateCard(turnIndex, side);
       toast(err.message);
     }
-    return;
-  }
-
-  if (act === 'reason') {
-    const r = btn.dataset.reason;
-    a.reasons = (a.reasons ?? []).includes(r) ? a.reasons.filter((x) => x !== r) : [...(a.reasons ?? []), r];
-    btn.setAttribute('aria-pressed', String(a.reasons.includes(r)));
-    haptic('tap');
-    post('/api/chat/feedback', { chatId: state.chat.id, turn: turnIndex, side, value: -1, reasons: a.reasons }).catch((err) => toast(err.message));
     return;
   }
 

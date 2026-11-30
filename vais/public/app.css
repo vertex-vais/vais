@@ -1744,10 +1744,6 @@ a.site-open { display: flex; justify-content: center; text-decoration: none; box
 #site-sheet { z-index: 65; }
 
 .team-send { width: 48px; flex: none; border: 0; border-radius: 12px; background: var(--primary); color: var(--primary-text); font-size: 20px; cursor: pointer; }
-.fb-reasons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; animation: fadeUp .25s ease both; }
-.fb-reasons p { width: 100%; margin: 0 0 2px; font-size: 13px; color: var(--muted); }
-.fb-chip { padding: 6px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; transition: background .15s, border-color .15s; }
-.fb-chip[aria-pressed='true'] { background: var(--primary); border-color: var(--primary); color: var(--primary-text); }
 
 /* ── Plan von ApeX ─────────────────────────────────────────────── */
 .plan-card { margin: 10px 0; padding: 14px 16px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
@@ -2274,3 +2270,15 @@ body:not(.is-staff) .staff-only { display: none !important; }
 .ok-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
 .ok-consent-btns { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
 .ok-consent-btns .btn { width: auto; height: 38px; padding: 0 14px; }
+
+/* 👎 mit Pflicht-Nachricht */
+.fb-box { display: grid; gap: 8px; margin: 8px 0 4px; padding: 12px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); animation: fadeUp .25s ease both; }
+.fb-label { font-size: 14px; color: var(--text); }
+.fb-text { width: 100%; min-height: 76px; resize: vertical; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 12px; }
+.fb-row { display: flex; align-items: center; gap: 8px; }
+.fb-count { margin-right: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fb-cancel, .fb-send { height: 38px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 14px; cursor: pointer; }
+.fb-cancel { border: 1px solid var(--border); background: transparent; color: var(--text); }
+.fb-send { border: 0; background: var(--primary); color: var(--primary-text); font-weight: 500; }
+.fb-send:disabled { opacity: .45; cursor: default; }
+@media (prefers-reduced-motion: reduce) { .fb-box { animation: none; } }

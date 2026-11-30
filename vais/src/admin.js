@@ -414,7 +414,11 @@ admin.get('/feedback', wrap(async (req, res) => {
   }
   const list = await Promise.all([...per.values()].sort((a, b) => (b.up + b.down) - (a.up + a.down)).slice(0, 30)
     .map(async (e) => ({ ...e, ...(await describeModel(e.model)) })));
-  res.json({ models: list });
+  // Die letzten 👎-Nachrichten (ohne Nutzer-Bezug)
+  const notes = (await all(`SELECT m.feedback_text AS text, COALESCE(m.feedback_at, m.created_at) AS at FROM messages m
+    WHERE m.feedback = -1 AND m.feedback_text IS NOT NULL AND m.created_at > ? ORDER BY at DESC LIMIT 50`, Date.now() - 30 * DAY))
+    .map((r) => ({ text: String(r.text).slice(0, 250), at: Number(r.at) }));
+  res.json({ models: list, notes });
 }));
 
 // ── Rollen: Admins machen Nutzer zu Moderatoren (und wieder zurück) ──
