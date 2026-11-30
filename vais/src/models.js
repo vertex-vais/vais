@@ -12,7 +12,7 @@ import { t } from './i18n.js';
 import { getSetting, setSetting } from './db.js';
 import { keysForUser, noteFailureBySecret, peekProviderKey, getActiveProviderKey, cachedKeys, isAdminOnlyProvider, nvidiaFallbackOn } from './providerKeys.js';
 import { publicOrigin } from './canonical.js';
-import { ownKeysFor, noteOwnKeyResult, noteUsed, currentKeyContext, safeEndpoint } from './userKeys.js';
+import { ownKeysFor, noteOwnKeyResult, noteUsed, currentKeyContext, safeEndpoint, poolKeysFor, notePoolResult, poolKeysCached } from './userKeys.js';
 
 const MAX_OUTPUT_TOKENS = 8192;
 const IDLE_TIMEOUT = 10_000; // ohne erstes Token in 10 s: abbrechen, ApeX nimmt das nächste Modell
@@ -200,7 +200,26 @@ async function withKeys(provider, model, send) {
     if (ownRes) return ownRes;
     throw ownKeysError();
   }
-  if (!p.keys.length && ownRes) return ownRes;
+  // Gespendete Schlüssel anderer Nutzer (Pool) vor den ApeX-Schlüsseln – spart das ApeX-Budget
+  let poolRes = null;
+  for (const k of await poolKeysFor(provider).catch(() => [])) {
+    let res;
+    try { res = await send(k.key); } catch (err) {
+      if (isAbort(err)) throw err;
+      notePoolResult(k, 0, err?.message);
+      continue;
+    }
+    poolRes = res;
+    if (res.ok || ![401, 403, 429].includes(res.status)) {
+      notePoolResult(k, res.ok ? 200 : res.status);
+      if (res.ok) { noteUsed('pool'); return res; }
+      break; // anderer Fehler (z. B. 400): nicht den Spender-Schlüssel schuld geben, normal weiter
+    }
+    const body = await res.clone().json().catch(() => ({}));
+    const err = Array.isArray(body) ? body[0]?.error : body?.error;
+    notePoolResult(k, res.status, err?.message);
+  }
+  if (!p.keys.length && (ownRes || poolRes)) return ownRes ?? poolRes;
   const tried = new Set();
   const start = turnOf.get(provider) ?? 0;
   turnOf.set(provider, start + 1);
@@ -545,7 +564,7 @@ const providerOf = (id) => id.split(':')[0];
 export function isBusy(id) {
   const now = Date.now();
   const provider = providerOf(id);
-  const own = PROVIDERS[provider] ? ownKeysFor(provider).length > 0 : false;
+  const own = PROVIDERS[provider] ? ownKeysFor(provider).length > 0 || poolKeysCached(provider) > 0 : false;
   if (!own && PROVIDERS[provider] && PROVIDERS[provider].keys.length && !freeKeys(provider, id).length) return true; // alle Schlüssel voll
   return (cooldown.get(`p:${provider}`) ?? 0) > now || (cooldown.get(id) ?? 0) > now;
 }
@@ -691,7 +710,7 @@ export async function streamChat({ model, messages, signal, think = false, onTex
   if (provider === 'demo') return demoStream({ name: `${upstream}-demo`, messages, signal, think, onText, onReasoning });
   if (provider === 'ucustom') return streamOwnCustom({ model, upstream, messages, signal, onText });
   const p = PROVIDERS[provider];
-  if (!p?.keys.length && !ownKeysFor(provider).length) throw new Error(t('Dieses Modell ist gerade nicht verfügbar.', 'This model is not available right now.'));
+  if (!p?.keys.length && !ownKeysFor(provider).length && !poolKeysCached(provider)) throw new Error(t('Dieses Modell ist gerade nicht verfügbar.', 'This model is not available right now.'));
 
   const headersFor = (key) => ({
     Authorization: `Bearer ${key}`,
@@ -1252,7 +1271,7 @@ export async function complete({ model, messages, tools, signal, maxTokens, reas
   const search = upstream.endsWith(SEARCH_SUFFIX);
   if (search) upstream = upstream.slice(0, -SEARCH_SUFFIX.length);
   const p = PROVIDERS[provider];
-  if (!p?.keys.length && !ownKeysFor(provider).length) throw new Error(t('Dieses Modell ist gerade nicht verfügbar.', 'This model is not available right now.'));
+  if (!p?.keys.length && !ownKeysFor(provider).length && !poolKeysCached(provider)) throw new Error(t('Dieses Modell ist gerade nicht verfügbar.', 'This model is not available right now.'));
   const allTools = [...(tools ?? []), ...(search ? [{ type: 'browser_search' }] : [])];
   let res;
   try {

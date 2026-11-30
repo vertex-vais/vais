@@ -60,7 +60,7 @@ test('Eigene API-Keys: nur angemeldet, SSRF blockt, Admin-Einsicht protokolliert
   const mine = await user.json('/api/own-keys');
   assert.equal(mine.status, 200);
   assert.deepEqual(mine.data.keys, []);
-  assert.deepEqual(mine.data.providers.map((p) => p.id), ['groq', 'openrouter', 'gemini', 'mistral', 'cerebras', 'custom']);
+  assert.deepEqual(mine.data.providers.map((p) => p.id), ['groq', 'openrouter', 'gemini', 'mistral', 'cerebras', 'custom', 'cursor']);
   assert.equal(mine.headers.get('cache-control'), 'no-store');
 
   for (const baseUrl of ['https://localhost/v1', 'http://example.com/v1', 'https://127.0.0.1/v1', 'https://169.254.169.254/v1']) {

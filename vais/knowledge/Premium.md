@@ -4,11 +4,11 @@ aliases: [ApeX Premium, Abo, Abos, Pläne, Preise, Plus, Pro, Ultra]
 tags: [premium, abo, preise]
 ---
 # ApeX Premium (Vorschau)
-Premium ist noch eine **Demo**: Man kann sich die Pläne in der Seitenleiste unter „Premium“ ansehen und den Kauf ausprobieren, aber es wird nichts berechnet und am Konto ändert sich nichts. ApeX bleibt für alle kostenlos.
+Premium ist noch eine **Demo**: Man kann sich die Pläne in der Seitenleiste unter „Premium“ ansehen und den Kauf ausprobieren, aber es wird nichts berechnet und am Konto ändert sich nichts. ApeX bleibt für alle kostenlos. **Unbegrenzt gibt es nicht** – jeder Plan hat feste Tagesgrenzen.
 
-- **Free** – 0 €: 100 Credits pro Tag, 20 Bilder, Agent-Modus, Sofort-Werkzeuge gratis, eigene API-Keys.
-- **Plus** – 4,99 € im Monat (jährlich 3,99 €/Monat): 400 Credits pro Tag, 60 Bilder, Vorrang, tiefe Recherche zum halben Preis.
-- **Pro** – 12,99 € im Monat (jährlich 10,39 €/Monat): 1.500 Credits pro Tag, 200 HD-Bilder, höchste Priorität, größere Agent-Aufgaben, Frühzugang zum Desktop-Agenten.
-- **Ultra** – 29,99 € im Monat (jährlich 23,99 €/Monat): praktisch unbegrenzte Credits (faire Nutzung), 500 HD-Bilder, mehrere Hintergrund-Agenten, Team bis 5 Personen.
+- **Free** – 0 €: 100 Credits und 20 Bilder pro Tag, Agent bis 8 Schritte, Sofort-Werkzeuge gratis, 2 eigene API-Keys (+ Key für den Programmier-Agenten).
+- **Plus** – 7,99 € im Monat (jährlich 6,39 €/Monat): 400 Credits, 60 Bilder, Agent bis 12 Schritte, 1 Hintergrund-Agent, Vorrang, 5 eigene API-Keys.
+- **Pro** – 19,99 € im Monat (jährlich 15,99 €/Monat): 1.200 Credits, 150 HD-Bilder, Agent bis 20 Schritte, 2 Hintergrund-Agenten, höchste Priorität, Frühzugang Desktop-Agent, 10 eigene API-Keys.
+- **Ultra** – 44,99 € im Monat (jährlich 35,99 €/Monat): 3.000 Credits, 300 HD-Bilder, Agent bis 30 Schritte, 4 Hintergrund-Agenten, Team bis 3 Personen, 20 eigene API-Keys.
 
-Preise können sich bis zum Start noch ändern.
+Einen Key für den Programmier-Agenten kann man in jedem Plan zusätzlich speichern. Preise können sich bis zum Start noch ändern.

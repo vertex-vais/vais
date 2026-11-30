@@ -3,6 +3,13 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 18, date: '2026-11-30',
+    items: [
+      ['🔑', t('Eigene Keys: direkt oder spenden', 'Own keys: direct or donate'), t('Wähle „Immer direkt über meine API“ für Antworten ohne Antwort-Speicher – oder mach einen Key öffentlich und hilf allen 💙.', 'Choose “Always directly via my API” for answers without the answer cache – or make a key public and help everyone 💙.')],
+      ['⭐', t('Neue Premium-Preise (Demo)', 'New Premium prices (demo)'), t('Plus 7,99 €, Pro 19,99 €, Ultra 44,99 € – jeder Plan mit festen Tagesgrenzen. Free: 2 eigene Keys plus Cursor-Key.', 'Plus €7.99, Pro €19.99, Ultra €44.99 – every plan with fixed daily limits. Free: 2 own keys plus a Cursor key.')],
+    ],
+  },
+  {
     id: 17, date: '2026-11-30',
     items: [
       ['⭐', t('Premium (Vorschau)', 'Premium (preview)'), t('In der Seitenleiste kannst du dir jetzt die Premium-Pläne Plus, Pro und Ultra ansehen. Noch eine Demo – es wird nichts berechnet.', 'In the sidebar you can now look at the Premium plans Plus, Pro and Ultra. Still a demo – nothing is charged.')],

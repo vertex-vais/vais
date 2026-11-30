@@ -10,6 +10,7 @@
 import { get, run } from './db.js';
 import { peekProviderKey, noteProviderKeyFailure } from './providerKeys.js';
 import { isUnlimited, isStaff } from './config.js';
+import { ownCursorKey, noteOwnKeyResult } from './userKeys.js';
 import { dayKey } from './limits.js';
 
 export const CURSOR_API = 'https://api.cursor.com';
@@ -42,8 +43,10 @@ export function cursorLimits(user) {
 export async function cursorAvailable(user) {
   if (process.env.CURSOR_AGENT_BUILDS === '0') return { ok: false, reason: 'off' };
   if (!user?.id) return { ok: false, reason: 'nouser' };
-  if (process.env.CURSOR_AGENT_BUILDS === 'staff' && !isStaff(user)) return { ok: false, reason: 'staff-only' };
-  if (!peekProviderKey('cursor')) return { ok: false, reason: 'nokey' };
+  // Eigener Cursor-Key (Einstellungen → Eigene API-Keys): läuft auf Kosten des Nutzers, auch wenn Builds sonst nur fürs Team sind
+  const own = await ownCursorKey(user.id).catch(() => null);
+  if (!own && process.env.CURSOR_AGENT_BUILDS === 'staff' && !isStaff(user)) return { ok: false, reason: 'staff-only' };
+  if (!own && !peekProviderKey('cursor')) return { ok: false, reason: 'nokey' };
   await ensureTable();
   const L = cursorLimits(user);
   const day = dayKey();
@@ -117,7 +120,8 @@ export function htmlFromText(text) {
 
 // Einen Bau-Auftrag ausführen. Gibt { html, name, agentId } zurück oder wirft einen Fehler.
 export async function cursorBuild({ user, topic, brief, signal, onStep = () => {}, fetchImpl = globalThis.fetch, pollMs = 10_000, timeoutMs = num(process.env.CURSOR_AGENT_TIMEOUT_MS, 12 * 60_000) }) {
-  const keyRow = peekProviderKey('cursor');
+  const own = await ownCursorKey(user?.id).catch(() => null);
+  const keyRow = own ? { key: own.key, ownId: own.ownId } : peekProviderKey('cursor');
   if (!keyRow?.key) throw Object.assign(new Error('kein Schlüssel'), { status: 401 });
   await ensureTable();
   const name = agentName(user, topic);
@@ -126,7 +130,8 @@ export async function cursorBuild({ user, topic, brief, signal, onStep = () => {
   const jobRow = await run('INSERT INTO cursor_jobs (user_id, name, status, day, created_at) VALUES (?, ?, ?, ?, ?)', user.id, name, 'CREATING', dayKey(), Date.now());
   const jobId = Number(jobRow.lastInsertRowid);
   const fail = (err) => {
-    if (keyRow.id && [401, 429].includes(Number(err.status))) noteProviderKeyFailure(keyRow.id, err.status);
+    if (keyRow.ownId && err.status) noteOwnKeyResult({ id: keyRow.ownId }, Number(err.status), err.message);
+    else if (keyRow.id && [401, 429].includes(Number(err.status))) noteProviderKeyFailure(keyRow.id, err.status);
     run('UPDATE cursor_jobs SET status = ? WHERE id = ?', `ERROR ${err.status ?? ''}`.trim(), jobId).catch(() => {});
     throw err;
   };

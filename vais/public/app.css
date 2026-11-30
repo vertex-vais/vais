@@ -2307,3 +2307,18 @@ body:not(.is-staff) .staff-only { display: none !important; }
 .set-tool svg { width: 22px; height: 22px; flex: none; }
 .set-tool span { display: grid; gap: 2px; }
 .set-tool small { color: var(--muted); font-size: 13px; }
+.ok-count { margin: 0; font-size: 13px; color: var(--muted); }
+.ok-count b { color: var(--text); font-weight: 600; }
+.ok-count.full small { color: #b7791f; }
+.ok-count a { color: var(--text); text-decoration: underline; }
+.ok-supporter { display: grid; gap: 2px; margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.ok-supporter span { font-weight: 600; }
+.ok-supporter small { color: var(--muted); font-size: 12px; }
+.ok-list .ok-pool { color: var(--text) !important; }
+.ok-list .ok-notice { color: #b7791f !important; }
+.ok-list .ok-priv { font-size: 12px; color: var(--muted); padding: 4px 6px; }
+.ok-consent { flex: 1 1 100%; display: grid; gap: 8px; margin-top: 6px; padding: 12px; border: 1px dashed var(--border-strong); border-radius: 12px; }
+.ok-consent p { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
+.ok-check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+.ok-consent-btns { display: flex; justify-content: flex-end; gap: 8px; align-items: center; }
+.ok-consent-btns .btn { width: auto; height: 38px; padding: 0 14px; }
