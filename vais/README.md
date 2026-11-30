@@ -29,7 +29,6 @@ KI-Modelle kostenlos nutzen und vergleichen. Aktueller Stand:
 - **Bilder bearbeiten** („Bearbeiten“ an erstellten Bildern oder eigenes Bild anhängen) und **Sprach-Modus** (wie ein Telefonat: zuhören → antworten → vorlesen)
 - **Webseiten veröffentlichen** (🌐 in der Vorschau → eigener Link `/w/…`, läuft abgeschottet mit `CSP sandbox`, im Admin-Bereich moderierbar)
 - **Agent X im Hintergrund**: Verbindung weg oder App zu → er arbeitet weiter und meldet sich per Benachrichtigung; „Stopp“ hält ihn wirklich an
-- **Live-Übersetzer** (Einstellungen → Werkzeuge → Live-Übersetzer): zwei Sprachen, sprechen oder tippen, Übersetzung wird vorgelesen
 - **Lange Chats** werden automatisch zusammengefasst statt abzubrechen
 - **Jugendschutz** (Llama Guard, kostenlos bei Groq): blockt Gewalt, Hass, sexuelle Inhalte, Waffen; bei Selbstverletzung Hilfe-Nummern; im Admin-Bereich abschaltbar
 - **👎 mit Gründen** (Auswertung pro Modell im Admin-Bereich), **Status-Seite** (`/status`), **Warnungen für Admins** per Push

@@ -79,12 +79,15 @@ test('QR-Code als PNG, Countdown, Rechnen', async () => {
   assert.match((await lt.instantAnswer('15% von 80', 'de')).answer, /\*\*12\*\*/);
 });
 
-test('Premium-Demo ersetzt den Übersetzer in der Seitenleiste; Übersetzer in den Einstellungen; Datenschutz nennt TiDB', () => {
+test('Premium-Demo ersetzt den Übersetzer in der Seitenleiste; Live-Übersetzer komplett entfernt; Datenschutz nennt TiDB', () => {
   const root = new URL('..', import.meta.url).pathname;
   const html = readFileSync(join(root, 'public/app.html'), 'utf8');
   const js = readFileSync(join(root, 'public/app.js'), 'utf8');
   assert.ok(html.includes('id="d-premium"') && !html.includes('id="d-translate"'));
-  assert.ok(html.includes('id="set-translate"') && html.includes('id="tr"'));
+  assert.ok(!html.includes('id="set-translate"') && !html.includes('id="tr"') && !/Live-Übersetzer/.test(html));
+  assert.ok(!/openTranslator|\/api\/chat\/translate|#tr-|set-translate/.test(js), 'kein Weg mehr zum Übersetzer');
+  const chatSrc = readFileSync(join(root, 'src/chat.js'), 'utf8');
+  assert.ok(!chatSrc.includes("chat.post('/translate'"), 'kein Übersetzer-Endpunkt mehr');
   assert.ok(html.includes('id="premium"') && html.includes('id="prem-checkout"'));
   for (const name of ['Free', 'Plus', 'Pro', 'Ultra']) assert.ok(js.includes(`name: '${name}'`), name);
   // Demo: der Kauf ruft keinen Server auf

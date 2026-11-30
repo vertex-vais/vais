@@ -17,7 +17,7 @@ export function forgetMaintenance() { cache = { at: 0, value: null }; }
 export const maintenanceText = (m) => m.message || t('ApeX wird gerade gewartet. Bitte versuch es gleich nochmal.', 'ApeX is under maintenance. Please try again shortly.');
 
 // Middleware für den Chat: Schreiben (POST) ist im Wartungsmodus nur für Admins und Mods erlaubt
-const GENERATING = new Set(['/start', '/stream', '/inject', '/organize', '/extras', '/tts', '/transcribe', '/improve', '/translate', '/sites/publish']);
+const GENERATING = new Set(['/start', '/stream', '/inject', '/organize', '/extras', '/tts', '/transcribe', '/improve', '/sites/publish']);
 export async function blockDuringMaintenance(req, res, next) {
   if (req.method !== 'POST' || !GENERATING.has(req.path) || isStaff(req.user)) return next();
   const m = await maintenance();

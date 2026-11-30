@@ -14,7 +14,6 @@ export const CHANGES = () => [
     items: [
       ['⭐', t('Premium (Vorschau)', 'Premium (preview)'), t('In der Seitenleiste kannst du dir jetzt die Premium-Pläne Plus, Pro und Ultra ansehen. Noch eine Demo – es wird nichts berechnet.', 'In the sidebar you can now look at the Premium plans Plus, Pro and Ultra. Still a demo – nothing is charged.')],
       ['🧮', t('Sofort-Werkzeuge', 'Instant tools'), t('Rechnen, Einheiten und Währungen umrechnen, Wetter, QR-Codes, Datum und Countdowns beantwortet ApeX jetzt sofort – ohne Credits.', 'Calculations, unit and currency conversion, weather, QR codes, dates and countdowns now answer instantly – without credits.')],
-      ['🗣️', t('Übersetzer umgezogen', 'Translator moved'), t('Den Live-Übersetzer findest du jetzt in den Einstellungen unter „Werkzeuge“.', 'You now find the live translator in settings under “Tools”.')],
     ],
   },
   {
@@ -73,7 +72,7 @@ export const CHANGES = () => [
   {
     id: 9, date: '2026-11-01',
     items: [
-      ['🗣️', t('Bessere Spracherkennung', 'Better speech recognition'), t('Mikrofon und Übersetzer erkennen Sprache jetzt genauer.', 'Microphone and translator now recognise speech more accurately.')],
+      ['🗣️', t('Bessere Spracherkennung', 'Better speech recognition'), t('Das Mikrofon erkennt Sprache jetzt genauer.', 'The microphone now recognises speech more accurately.')],
     ],
   },
   {
@@ -105,7 +104,6 @@ export const CHANGES = () => [
     items: [
       ['🌐', t('Webseiten veröffentlichen', 'Publish websites'), t('Seiten von ApeX bekommen einen eigenen Link.', 'Pages by ApeX get their own link.')],
       ['🔔', t('ApeX meldet sich', 'ApeX notifies you'), t('Er arbeitet weiter, auch wenn die App zu ist.', 'He keeps working even when the app is closed.')],
-      ['🗣️', t('Live-Übersetzer', 'Live translator'), t('Zwei Sprachen, sprechen oder tippen.', 'Two languages, speak or type.')],
     ],
   },
 ];

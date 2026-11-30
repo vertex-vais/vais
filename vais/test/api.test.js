@@ -353,16 +353,6 @@ test('Webseiten veröffentlichen – abgeschottet vom Rest', async () => {
   assert.equal((await fetch(BASE + pub.data.path)).status, 404);
 });
 
-test('Übersetzer übersetzt und zählt eine Antwort', async () => {
-  const c = await signUp('tr@example.com');
-  const before = (await c.json('/api/chat/usage')).data.credits.used;
-  const r = await c.json('/api/chat/translate', { text: 'Wo ist der Bahnhof?', from: 'Deutsch', to: 'English' });
-  assert.equal(r.status, 200);
-  assert.ok(r.data.text.length > 3);
-  assert.equal((await c.json('/api/chat/usage')).data.credits.used, before + 1);
-  assert.equal((await c.json('/api/chat/translate', { text: '', to: 'English' })).status, 400);
-});
-
 test('Jugendschutz blockt gefährliche Anfragen und zeigt bei Selbstverletzung Hilfe', async () => {
   const c = await signUpTester('safe@example.com');
   const first = (await c.json('/api/chat/models')).data.models.find((m) => !m.agent && m.caps.includes('text'));

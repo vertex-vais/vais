@@ -1104,7 +1104,7 @@ chat.post('/tts', wrap(async (req, res) => {
   res.set('Cache-Control', 'private, max-age=3600').type('audio/mpeg').send(buf);
 }));
 
-// ── Sprache → Text (Sprach-Modus, Übersetzer, Mikrofon) ──────────
+// ── Sprache → Text (Sprach-Modus, Mikrofon) ──────────
 chat.post('/transcribe', express.raw({ type: ['audio/*', 'video/webm', 'video/mp4', 'application/octet-stream'], limit: '15mb' }), wrap(async (req, res) => {
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || buf.length < 500) return res.json({ text: '' }); // zu kurz/leer
@@ -1152,39 +1152,6 @@ chat.post('/improve', wrap(async (req, res) => {
     if (!out) throw new Error(t('Keine Verbesserung erhalten.', 'No improvement received.'));
     res.json({ text: out.slice(0, 4000) });
   } catch (err) {
-    throw err instanceof HttpError ? err : new HttpError(502, err.message);
-  }
-}));
-
-// ── Live-Übersetzer ──────────────────────────────────────────────
-chat.post('/translate', wrap(async (req, res) => {
-  const text = String(req.body?.text ?? '').trim().slice(0, 2000);
-  const from = String(req.body?.from ?? '').slice(0, 40);
-  const to = String(req.body?.to ?? '').slice(0, 40);
-  if (!text || !to) throw new HttpError(400, t('Nichts zu übersetzen.', 'Nothing to translate.'));
-  const L = await limitSettings();
-  limit(req.user, L.burst);
-  const unsafe = await checkText(text, 'prompt');
-  if (unsafe) throw new HttpError(400, unsafe.message.replace(/\*\*/g, ''));
-  if (!isUnlimited(req.user)) ipAnswerQuota(req.ip, 'answer', L.budget);
-  const charged = await reserve(req.user, (await costSettings()).answer); // eine einfache Antwort
-  try {
-    if (demoMode) return res.json({ text: `[${to}] ${text}` });
-    const all = (await listModels()).filter((m) => m.caps.includes('text') && !m.paid && !m.busy);
-    const model = rankModels('translate', all)[0] ?? (await helperModel());
-    if (!model) throw new HttpError(503, t('Gerade ist kein Modell frei.', 'No model is free right now.'));
-    const msg = await complete({
-      model: model.id,
-      messages: [
-        { role: 'system', content: `Du bist ein Dolmetscher. Übersetze die Nachricht von ${from || 'der erkannten Sprache'} nach ${to}. Natürlich und so, wie man es gesprochen sagen würde. Antworte NUR mit der Übersetzung – keine Erklärungen, keine Anführungszeichen.` },
-        { role: 'user', content: text },
-      ],
-    });
-    const out = String(msg.content ?? '').replace(/^["„“«»\s]+|["„“«»\s]+$/g, '').trim();
-    if (!out) throw new Error(t('Keine Übersetzung erhalten.', 'No translation received.'));
-    res.json({ text: out.slice(0, 4000) });
-  } catch (err) {
-    await refund(req.user, charged);
     throw err instanceof HttpError ? err : new HttpError(502, err.message);
   }
 }));
