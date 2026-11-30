@@ -103,6 +103,40 @@ $('#metrics').addEventListener('click', (e) => {
   drawHistory();
 });
 
+// ── Antwort-Speicher (gespeicherte Antworten, Grundwissen) ───────────
+function paintQa(d) {
+  const c = d.cache;
+  const list = [
+    [t('KI-Anfragen gespart', 'AI requests saved'), c.saved, t(`${c.hitRate} % aller passenden Fragen`, `${c.hitRate} % of eligible questions`)],
+    [t('Treffer', 'Hits'), c.hits, t(`${num(c.exact)} genau · ${num(c.fuzzy)} ähnlich · ${num(c.semantic)} Bedeutung`, `${num(c.exact)} exact · ${num(c.fuzzy)} similar · ${num(c.semantic)} meaning`)],
+    [t('Neu gefragt', 'Misses'), c.misses, t(`${num(c.stored)} gespeichert · ${num(c.skipped)} nicht geeignet`, `${num(c.stored)} stored · ${num(c.skipped)} not suitable`)],
+    [t('Ohne KI beantwortet', 'Answered without AI'), (c.smalltalk ?? 0) + (c.knowledgeDirect ?? 0), t(`${num(c.smalltalk)} Smalltalk · ${num(c.knowledgeDirect)} Grundwissen`, `${num(c.smalltalk)} small talk · ${num(c.knowledgeDirect)} knowledge`)],
+    [t('Einträge', 'Entries'), c.rows, t(`max. ${num(c.maxRows)} · ${num(Math.round(c.bytes / 1024))} KB`, `max ${num(c.maxRows)} · ${num(Math.round(c.bytes / 1024))} KB`)],
+    [t('👎 entfernt', '👎 removed'), c.invalidated, t(`${num(c.knowledgeContext)}× Grundwissen mitgegeben`, `knowledge added ${num(c.knowledgeContext)}×`)],
+  ];
+  $('#qa-tiles').innerHTML = list.map(([label, value, sub]) => `
+    <div class="adm-tile"><span class="adm-tile-label">${esc(label)}</span><b>${num(value ?? 0)}</b><small title="${esc(sub)}">${esc(sub)}</small></div>`).join('');
+  $('#qa-info').textContent = `${t('Seit', 'Since')} ${when(c.since)} · ${c.semantic ? t('Bedeutungs-Vergleich an (Gemini-Key)', 'Meaning match on (Gemini key)') : t('Bedeutungs-Vergleich aus – mit einem Gemini-Key unter „API-Keys“ erkennt ApeX auch umformulierte Fragen', 'Meaning match off – add a Gemini key under “API keys” to also match reworded questions')} · ${t('Grundwissen', 'Knowledge')}: ${num(d.knowledge.notes)} ${t('Notizen', 'notes')}`;
+  $('#qa-list').innerHTML = c.top.length ? c.top.map((r) => `
+    <li>
+      <p class="adm-faq-q">${r.web ? '🌐' : '⚡'} ${esc(r.question)} <span class="muted">(${esc(r.lang)})</span></p>
+      <small class="muted">${t(`${num(r.hits)}× genutzt`, `used ${num(r.hits)}×`)} · ${t('läuft ab', 'expires')} ${when(r.expires)}</small>
+      <div class="adm-row"><button class="adm-link danger" data-qa-del="${r.id}">${t('Entfernen', 'Remove')}</button></div>
+    </li>`).join('') : `<li class="adm-empty">${t('Noch nichts gespeichert.', 'Nothing stored yet.')}</li>`;
+}
+async function loadQa() {
+  try { paintQa(await api('answer-cache')); } catch (err) { toast(err.message); }
+}
+$('#qa-clear').addEventListener('click', async () => {
+  if (!confirm(t('Alle gespeicherten Antworten löschen? Die nächsten Fragen gehen wieder an die KI.', 'Delete all stored answers? The next questions go to the AI again.'))) return;
+  try { paintQa(await api('answer-cache/clear', {})); toast(t('Speicher geleert', 'Memory cleared')); } catch (err) { toast(err.message); }
+});
+$('#qa-list').addEventListener('click', async (e) => {
+  const del = e.target.closest('[data-qa-del]');
+  if (!del) return;
+  try { paintQa(await api('answer-cache/remove', { id: Number(del.dataset.qaDel) })); } catch (err) { toast(err.message); }
+});
+
 // ── Eigene Antworten (FAQ) + häufigste Fragen ─────────────────────────
 let topDays = 30;
 function paintFaq(list) {
@@ -301,6 +335,7 @@ async function load() {
     models(d.models, d.modes);
     loadStats();
     if (role === 'admin') loadErrors();
+    if (role === 'admin') loadQa();
     loadReports();
     loadFaq();
     lastServer = d.server;

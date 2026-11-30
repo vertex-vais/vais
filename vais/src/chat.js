@@ -10,9 +10,11 @@ export const modulesEnabled = (user) => process.env.APEX_LEGACY_MODULES === '1' 
 import { registerCache } from './stability.js';
 import { helperQuota, ipAnswerQuota, undoIpAnswer } from './guard.js';
 import { faqMatch } from './faq.js';
+import { eligible as cacheEligible, storable as cacheStorable, lookup as cacheLookup, store as cacheStore, invalidate as cacheInvalidate, smallTalkReply, count as cacheCount, detectLang } from './answerCache.js';
+import { knowledgeAnswer, knowledgeContext } from './knowledge.js';
 import { randomBytes, createHash } from 'node:crypto';
 import { get, run, all, purgeChats, getSetting, logEvent } from './db.js';
-import { t } from './i18n.js';
+import { t, lang } from './i18n.js';
 import { currentUser, HttpError, wrap, errorHandler } from './auth.js';
 import { runAgent, quickReaction, isQuick } from './agent.js';
 import { launchJob, jobsFor } from './jobs.js';
@@ -264,6 +266,15 @@ chat.post('/start', wrap(async (req, res) => {
 const HISTORY_BUDGET = 24_000; // Zeichen, die wir höchstens als Verlauf schicken
 const sizeOf = (m) => (typeof m.content === 'string' ? m.content.length
   : (m.content ?? []).reduce((n, p) => n + (p.type === 'text' ? String(p.text ?? '').length : 1500), 0));
+// Steht in der Antwort etwas aus dem Gedächtnis des Nutzers (z. B. sein Name), das nicht in der Frage stand? → nicht speichern
+function mentionsMemory(text, personal, question) {
+  if (!personal?.memoryOn || !personal.memories?.length) return false;
+  const q = String(question).toLowerCase();
+  const a = String(text).toLowerCase();
+  const words = new Set(personal.memories.flatMap((m) => String(m.text).match(/\p{Lu}[\p{L}\p{N}-]{2,}/gu) ?? []).map((w) => w.toLowerCase()));
+  for (const w of ['heißt', 'heisst', 'mag', 'ist', 'hat', 'der', 'die', 'das', 'apex']) words.delete(w);
+  return [...words].some((w) => !q.includes(w) && new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^\\p{L}])`, 'u').test(a));
+}
 const plain = (m) => (typeof m.content === 'string' ? m.content : (m.content ?? []).filter((p) => p.type === 'text').map((p) => p.text).join(' ') + ' [Bild]');
 async function fitHistory(row, messages) {
   const total = messages.reduce((n, m) => n + sizeOf(m), 0);
@@ -397,16 +408,33 @@ chat.post('/stream', wrap(async (req, res) => {
   const trivial = model === 'agent' && (isQuick(lastText) || !!classifyTask(lastText));
   const lap = (stage) => console.log(`ApeX Zeit ${stage}: ${Date.now() - sentAt} ms`);
   lap('eingang');
+  // Sparen ohne KI (nur ApeX, ohne Bilder/Anhänge): Smalltalk lokal, Grundwissen-FAQ direkt, Antwort-Speicher
+  const userTurns = clean.filter((m) => m.role === 'user').length;
+  const firstTurn = userTurns === 1 && !clean.some((m) => m.role === 'assistant') && !fitted.summary;
+  const attached = (Array.isArray(display?.attachments) && display.attachments.length > 0) || plain(clean.at(-1)).trim() !== String(lastText).trim();
+  const qLang = detectLang(lastText, lang());
+  const apexPlain = model === 'agent' && !quick && !hasImages && !attached && row.mode !== 'life';
+  const local = apexPlain ? smallTalkReply(lastText, qLang, { first: firstTurn }) : null;
+  const kbHit = apexPlain && !local && !req.body?.fresh ? knowledgeAnswer(lastText, qLang) : null;
+  const cacheRule = apexPlain && !local && !kbHit
+    ? cacheEligible(lastText, { history: firstTurn ? 0 : userTurns - 1, attachments: attached, images: hasImages, mode: row.mode })
+    : { ok: false };
   // Kurze Nachrichten: keine Prüf- oder FAQ-Runde vor dem Modell. Sonst läuft das parallel.
-  const safetyP = (quick || trivial) ? Promise.resolve(null) : checkText(lastText, row.modality === 'image' ? 'image' : 'prompt');
+  const safetyP = (quick || trivial || local) ? Promise.resolve(null) : checkText(lastText, row.modality === 'image' ? 'image' : 'prompt');
   const faqP = quick || req.body?.fresh || !['direct', 'agent'].includes(row.mode) || row.modality === 'image' || hasImages ? Promise.resolve(null) : faqMatch(lastText).catch(() => null);
   const personalP = personalFor(req.user.id);
+  // Eigene Anweisungen verändern die Antwort → dann nie aus dem Speicher
+  const cacheP = cacheRule.ok && !req.body?.fresh
+    ? personalP.then((p) => (String(p?.instructions ?? '').trim() ? null : cacheLookup(lastText, qLang))).catch(() => null)
+    : Promise.resolve(null);
   const blocked = await safetyP;
   lap('pruefung');
   // Eigene Antwort vom Admin (FAQ): passt die Frage, kommt sofort diese Antwort – ohne KI, kostet nichts
   const faq = blocked ? null : await faqP;
+  const cacheHit = blocked || faq ? null : await cacheP;
+  const free = !!(faq || local || kbHit || cacheHit); // kostet keine Credits und keine KI-Anfrage
   // Viele Konten aus demselben Netz (Limit-Diebstahl): großzügige Grenze pro Netz und Tag
-  if (!blocked && !faq && kind && !isUnlimited(req.user)) ipAnswerQuota(req.ip, 'answer', L.budget);
+  if (!blocked && !free && kind && !isUnlimited(req.user)) ipAnswerQuota(req.ip, 'answer', L.budget);
   // „Denken“: gründlicher nachdenken lassen – kostet den Zuschlag für lange Antworten (nicht bei ApeX und Bildern)
   const think = !!req.body?.think && (kind === 'text' || kind === 'web');
   const costs = await costSettings();
@@ -415,7 +443,7 @@ chat.post('/stream', wrap(async (req, res) => {
   let reserved = 0;
   let charged = false;
   try {
-    if (!blocked && !faq && kind) { reserved = await reserve(req.user, minCost, { images: imageTurn ? 1 : 0 }); charged = true; }
+    if (!blocked && !free && kind) { reserved = await reserve(req.user, minCost, { images: imageTurn ? 1 : 0 }); charged = true; }
   } catch (err) { if (kind) undoIpAnswer(req.ip, 'answer'); throw err; }
   const giveBack = async () => { if (!charged) return; charged = false; await refund(req.user, reserved); undoIpAnswer(req.ip, 'answer'); }; // nichts geantwortet → kostet nichts
   const budget = charged ? await budgetOf(req.user) : null;
@@ -450,14 +478,15 @@ chat.post('/stream', wrap(async (req, res) => {
   let fallback = null; // Notfall-Modell, falls das gewählte voll war
   let cached = false; // Antwort kam aus dem Antwort-Speicher
   let faqHit = false; // Antwort kam aus den eigenen Antworten des Admins
+  let qaId = null; // Eintrag im Antwort-Speicher (für 👎 → löschen)
   const summarized = fitted.summarized || null;
   const save = (s, content, status = 'done', error = null, attachments = null) => (turnNo === null ? null : run(
     `INSERT INTO messages (chat_id, turn, side, content, status, error, meta, attachments, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(chat_id, turn, side) DO UPDATE SET content = excluded.content, status = excluded.status, error = excluded.error,
        meta = excluded.meta, attachments = COALESCE(excluded.attachments, messages.attachments)`,
     row.id, turnNo, s, content, status, error,
-    s >= 0 && (steps.length || thinking || sources.size || images.length || reaction || fallback || summarized || auto || cached || faqHit || cost)
-      ? JSON.stringify({ steps, thinking: thinking.slice(0, 20_000), thinkMs, waitMs, sources: [...sources.values()], images, reaction, fallback, summarized, auto: faqHit ? undefined : auto, cached: cached || undefined, faq: faqHit || undefined, cost: cost || undefined }) : null,
+    s >= 0 && (steps.length || thinking || sources.size || images.length || reaction || fallback || summarized || auto || cached || faqHit || cost || qaId)
+      ? JSON.stringify({ steps, thinking: thinking.slice(0, 20_000), thinkMs, waitMs, sources: [...sources.values()], images, reaction, fallback, summarized, auto: faqHit ? undefined : auto, cached: cached || undefined, faq: faqHit || undefined, cost: cost || undefined, qa: qaId || undefined }) : null,
     attachments, Date.now(),
   ).catch((e) => console.error('Verlauf speichern fehlgeschlagen:', e.message)));
   // Deine Frage so speichern, wie sie angezeigt wird (Text + Anhänge), nicht als Modell-Format
@@ -498,6 +527,33 @@ chat.post('/stream', wrap(async (req, res) => {
     await save(side === 1 ? 1 : 0, faq.answer, 'done');
     return res.end();
   }
+
+  // Ohne KI: Smalltalk, Grundwissen-FAQ oder gespeicherte Antwort – sofort, ohne Credits
+  if (local || kbHit || cacheHit) {
+    let answer;
+    if (local) { answer = local; cacheCount('smalltalk'); }
+    else if (kbHit) { answer = kbHit.answer; faqHit = true; cacheCount('knowledgeDirect'); out(`${JSON.stringify({ faq: true })}\n`); }
+    else {
+      answer = cacheHit.answer;
+      cached = true;
+      qaId = cacheHit.id;
+      cacheCount('hits');
+      cacheCount(cacheHit.how);
+      out(`${JSON.stringify({ cached: true })}\n`);
+      if (cacheHit.sources?.length) onSources(cacheHit.sources);
+    }
+    for (let i = 0; i < answer.length; i += 24) {
+      out(`${JSON.stringify({ t: answer.slice(i, i + 24) })}\n`);
+      if (i % 240 === 0) await new Promise((ok) => setTimeout(ok, 8));
+    }
+    out(`${JSON.stringify({ done: true })}\n`);
+    await save(side === 1 ? 1 : 0, answer, 'done');
+    return res.end();
+  }
+  if (cacheRule.ok) cacheCount('misses');
+  // Grundwissen über ApeX als Kontext (nur wenn die Frage um ApeX geht)
+  const kbContext = model === 'agent' && !hasImages ? knowledgeContext(lastText) : null;
+  if (kbContext) cacheCount('knowledgeContext');
   // Antwort-Speicher: nur erste Frage, ohne Bilder, ohne eigene Anweisungen, nichts Zeitabhängiges, nicht im Battle
   const firstQuestion = clean.length === 1 && typeof clean[0].content === 'string' ? clean[0].content : null;
   const cacheKey = model !== 'agent' && row.mode !== 'battle' && ['auto', 'text', 'code'].includes(row.modality ?? 'auto') && firstQuestion
@@ -564,7 +620,7 @@ chat.post('/stream', wrap(async (req, res) => {
           onReact,
           onImage: (img) => { images.push(img); out(`${JSON.stringify({ image: img })}\n`); },
           // Agentenchats: Gedächtnis immer an (außer Inkognito), offener und persönlicher
-          personal: { ...personal, summary: fitted.summary, ledger: true, ...(row.mode === 'life' && !row.incognito ? { life: true, memoryOn: true } : {}) },
+          personal: { ...personal, summary: fitted.summary, ledger: true, knowledge: kbContext, ...(row.mode === 'life' && !row.incognito ? { life: true, memoryOn: true } : {}) },
           ledger: { read: () => ledgerText(req.user.id), add: (args) => ledgerAddText(req.user.id, args) },
           inbox,
           onRemember: (fact) => remember(req.user.id, fact, { force: row.mode === 'life' && !row.incognito }),
@@ -689,6 +745,11 @@ chat.post('/stream', wrap(async (req, res) => {
       const now = await budgetOf(req.user);
       out(`${JSON.stringify({ usage: { cost, left: now.left, limit: now.limit } })}\n`);
     }
+    // Antwort-Speicher: allgemeine Wissensfrage gut beantwortet → für das nächste Mal merken
+    if (cacheRule.ok && model === 'agent' && text && !row.incognito && !controller.signal.aborted && !String(personal.instructions ?? '').trim()
+      && cacheStorable(text, { fallback, images: images.length, reaction, work, knowledge: !!kbContext }) && !mentionsMemory(text, personal, lastText)) {
+      qaId = await cacheStore(lastText, qLang, text, { ttl: cacheRule.ttl, web: !!(work.searches || work.reads || work.deep || sources.size), sources: [...sources.values()] }).catch((e) => { console.error('Antwort-Speicher:', e.message); return null; });
+    } else if (cacheRule.ok) cacheCount('skipped');
     out(`${JSON.stringify({ done: true })}\n`);
     if (cacheKey && text && !fallback && !/stehen geblieben|stopped here/.test(text.slice(-160))) storeAnswer(cacheKey, model, text);
     await save(side === 1 ? 1 : 0, text, got ? 'done' : 'error', got ? null : t('Das Modell hat keine Antwort geliefert.', 'The model returned no answer.'));
@@ -1263,6 +1324,13 @@ chat.post('/feedback', wrap(async (req, res) => {
   const reasons = value === -1 && Array.isArray(req.body?.reasons)
     ? [...new Set(req.body.reasons.map(String).filter((r) => FEEDBACK_REASONS.includes(r)))].join(',') || null : null;
   await run('UPDATE messages SET feedback = ?, feedback_reason = ? WHERE chat_id = ? AND turn = ? AND side = ?', value || null, reasons, row.id, turn, side);
+  // 👎 auf eine Antwort aus dem Antwort-Speicher (oder die dort gespeicherte Antwort) → sie kommt nicht wieder
+  if (value === -1) {
+    const msg = await get('SELECT meta FROM messages WHERE chat_id = ? AND turn = ? AND side = ?', row.id, turn, side);
+    let qa = null;
+    try { qa = JSON.parse(msg?.meta || '{}').qa; } catch { /* egal */ }
+    if (qa) await cacheInvalidate(qa).catch(() => {});
+  }
   res.json({ ok: true });
 }));
 
