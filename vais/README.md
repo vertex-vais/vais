@@ -49,14 +49,16 @@ Ohne OpenRouter-Schlüssel läuft der Chat im **Demo-Modus** mit Platzhalter-Mod
 
 ## Antwort-Speicher und Grundwissen (spart API-Anfragen)
 
-**Antwort-Speicher** (`src/answerCache.js`, Tabelle `qa_cache` in derselben Turso-Datenbank):
+**Antwort-Speicher** (`src/answerCache.js`, Tabelle `qa_cache`):
 - Allgemeine Wissensfragen ohne persönlichen Bezug („Was ist ein Regenbogen?“) beantwortet ApeX einmal mit der KI, danach kommt die Antwort sofort aus der Datenbank („⚡ Sofort-Antwort“) – **0 Credits, keine API-Anfrage**.
 - Erkannt wird: genau gleich, fast gleich (Groß/klein, Satzzeichen, Füllwörter, Reihenfolge, kleine Tippfehler egal – aber gleiche wichtige Wörter, Zahlen und Verneinung) und – nur wenn unter „API-Keys“ ein **Gemini-Key** hinterlegt ist – gleiche Bedeutung (Embeddings, Schwelle 0,95 plus Wort-Absicherung).
 - **Nie gespeichert:** Folgefragen zum Verlauf, Anhänge/Bilder, Persönliches (ich/mein …, Namen über das Gedächtnis), E-Mail/Telefon/Links, eigene Anweisungen, Inkognito, Zeitabhängiges (Nachrichten, Wetter, Preise, Sport, „heute/aktuell/neueste“, Jahreszahlen), Kreatives (Witze, Gedichte, Bilder, Webseiten), Fehler, Rückfragen und Notfall-Antworten.
 - Lebensdauer: 14 Tage, mit Websuche 6 Stunden, Fragen nach Amtsinhabern 1 Tag. Nur gleiche Sprache. ↻ (neu generieren) fragt wieder die KI und ersetzt den Eintrag, **👎 löscht** ihn.
-- Begrenzt auf `ANSWER_CACHE_MAX_ROWS` Einträge (Standard 1500, am längsten unbenutzte fliegen zuerst raus) – passt locker in den kostenlosen Turso-Tarif.
+- Begrenzt auf `ANSWER_CACHE_MAX_ROWS` Einträge (Standard 1500, am längsten unbenutzte fliegen zuerst raus). Von Hand angelegte Einträge (`pinned` / `source=manual`) laufen nie ab und werden nicht verdrängt.
+- Ist `MYSQL_URL` gesetzt, liegt der Speicher in MySQL (z. B. TiDB Cloud) und kann per phpMyAdmin bearbeitet werden. Fehlt die Variable oder ist MySQL nicht erreichbar, bleibt alles in der Turso-/libSQL-Datenbank – der Chat läuft weiter.
+- Bestehende Einträge von Turso nach MySQL kopieren: `DATABASE_URL=… DATABASE_TOKEN=… MYSQL_URL=… node scripts/migrate-qa-cache.mjs`
 - **Smalltalk** („hi“, „wie geht’s“, „danke“, „ok“) beantwortet ApeX lokal ohne KI.
-- Admin-Bereich → „Antwort-Speicher“: gesparte Anfragen, Treffer, Einträge, meistgenutzte Antworten, einzelne entfernen, **Speicher leeren**.
+- Admin-Bereich → „Antwort-Speicher“: gesparte Anfragen, Treffer, Einträge, meistgenutzte Antworten, einzelne entfernen, **Speicher leeren** (löscht nur automatisch gespeicherte Antworten, 📌 bleibt).
 - Schalter: `ANSWER_CACHE=0` (ganz aus), `ANSWER_CACHE_EMBEDDINGS=0` (Bedeutungs-Vergleich aus).
 
 **Grundwissen** (`vais/knowledge/`, `src/knowledge.js`): Markdown-Notizen im Obsidian-Format (Frontmatter, `[[Wikilinks]]`) über ApeX: was ApeX ist, Funktionen, Credits, Installation auf dem iPhone, Datenschutz, FAQ. Beim Start geladen und mit BM25 durchsucht:
@@ -70,7 +72,7 @@ Ohne OpenRouter-Schlüssel läuft der Chat im **Demo-Modus** mit Platzhalter-Mod
 3. In Obsidian Notizen schreiben oder ändern, dann in Working Copy **Commit** → **Push** (am besten auf einen Branch und als Pull Request).
 4. Nach dem Merge deployt Render automatisch, beim Start lädt ApeX die Notizen neu.
 
-phpMyAdmin wird nicht gebraucht: Es ist nur eine Oberfläche für MySQL-Datenbanken. ApeX nutzt Turso (libSQL/SQLite) – dort kann man die Tabellen im Turso-Dashboard ansehen.
+**phpMyAdmin** (optional, Ordner `pma/`): eigene Oberfläche für die MySQL-Tabelle `qa_cache`. Anleitung zum Anlegen fester Antworten steht in `pma/README.md`. Die Nutzer-Datenbank (Konten, Chats) bleibt bei Turso.
 
 ## Online stellen – nur mit dem Handy (kostenlos)
 

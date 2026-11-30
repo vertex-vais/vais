@@ -9,25 +9,11 @@
 // - 👎 auf eine gespeicherte Antwort löscht sie; Größe begrenzt (älteste/unbenutzte fliegen zuerst raus)
 // - Smalltalk („hi“, „danke“, „wie geht’s“) beantwortet ApeX lokal, ganz ohne KI
 import { createHash } from 'node:crypto';
-import { get, run, all, getSetting, setSetting } from './db.js';
+import { getSetting, setSetting } from './db.js';
+import { usingMysql, mysqlState, insertOrUpdateAuto, insertOrUpdateManual, bumpHits, updateEmb, backfillRow, loadIndexRows, fetchAnswer, evictExpired, evictLru, deleteById, deleteAutoRows, statsRow, listTop, isPinnedRow, FAR_FUTURE } from './cacheDb.js';
 import { getActiveProviderKey } from './providerKeys.js';
 import { normalize, coreWords, tokens, sameQuestion, overlap, sameNumbers, sameNegation, detectLang } from './textmatch.js';
 
-await run(`CREATE TABLE IF NOT EXISTS qa_cache (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  qkey TEXT NOT NULL UNIQUE,
-  lang TEXT NOT NULL,
-  question TEXT NOT NULL,
-  answer TEXT NOT NULL,
-  sources TEXT,
-  web INTEGER NOT NULL DEFAULT 0,
-  emb TEXT,
-  hits INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL,
-  last_hit INTEGER,
-  expires_at INTEGER NOT NULL
-)`);
-await run('CREATE INDEX IF NOT EXISTS qa_cache_used ON qa_cache (last_hit, created_at)');
 
 const HOUR = 3600 * 1000;
 export const TTL = { normal: 14 * 24 * HOUR, web: 6 * HOUR, office: 24 * HOUR };
@@ -135,12 +121,54 @@ async function embed(text, fetchImpl = globalThis.fetch) {
 // ── Speicher im RAM (nur Fragen + Vektoren, die Antworten bleiben in der Datenbank) ─
 let index = null;
 const qkeyOf = (lang, question) => createHash('sha256').update(`${lang}\n${normalize(question)}`).digest('hex');
+function isPinned(entry) { return !!(entry && (entry.pinned || isPinnedRow(entry))); }
+
+function rememberEmb(entry, fetchImpl) {
+  if (!entry || entry.emb || !embeddingsOn()) return;
+  embed(entry.question, fetchImpl).then((vec) => {
+    if (!vec) return;
+    entry.emb = vec;
+    return updateEmb(entry.id, toB64(vec));
+  }).catch(() => {});
+}
+
 async function load() {
   if (index) return index;
-  const rows = await all('SELECT id, qkey, lang, question, emb, expires_at FROM qa_cache WHERE expires_at > ?', Date.now());
-  index = new Map(rows.map((r) => [r.qkey, { id: Number(r.id), qkey: r.qkey, lang: r.lang, question: r.question, emb: r.emb ? fromB64(r.emb) : null, expires: Number(r.expires_at) }]));
+  const now = Date.now();
+  const rows = await loadIndexRows(now);
+  index = new Map();
+  for (const r of rows) {
+    const question = String(r.question ?? '').trim();
+    if (!question) continue;
+    const lang = r.lang === 'en' ? 'en' : (r.lang || 'de');
+    const pinned = isPinnedRow(r);
+    let qkey = String(r.qkey ?? '').trim();
+    const needsKey = !qkey;
+    if (!qkey) qkey = qkeyOf(lang, question);
+    const createdAt = Number(r.created_at) || now;
+    const expires = pinned ? FAR_FUTURE : Number(r.expires_at);
+    if (needsKey || !r.lang || !Number(r.created_at) || (pinned && Number(r.expires_at) <= now)) {
+      backfillRow(Number(r.id), {
+        qkey: needsKey ? qkey : null,
+        lang: r.lang ? null : lang,
+        createdAt: Number(r.created_at) ? null : now,
+        expiresAt: pinned ? FAR_FUTURE : null,
+        pinned: r.pinned == null ? (pinned ? 1 : 0) : null,
+        source: r.source ? null : (pinned ? 'manual' : 'auto'),
+      }).catch(() => {});
+    }
+    const prev = index.get(qkey);
+    if (prev && !pinned && isPinned(prev)) continue; // festgehaltener Eintrag hat Vorrang
+    const entry = { id: Number(r.id), qkey, lang, question, emb: r.emb ? fromB64(r.emb) : null, expires, pinned };
+    index.set(qkey, entry);
+    rememberEmb(entry);
+  }
   return index;
 }
+
+export async function reloadIndex() { index = null; return load(); }
+setInterval(() => { index = null; }, 60_000).unref(); // phpMyAdmin-Änderungen zeitnah übernehmen
+
 
 // Gespeicherte Antwort suchen: erst genau gleich, dann fast gleich, dann (mit Schlüssel) gleiche Bedeutung
 export async function lookup(question, lang, { fetchImpl } = {}) {
@@ -167,46 +195,64 @@ export async function lookup(question, lang, { fetchImpl } = {}) {
       if (best && score >= SEMANTIC_MIN && sameNumbers(question, best.question) && sameNegation(question, best.question) && overlap(question, best.question) >= 0.34) { entry = best; how = 'semantic'; }
     }
   }
-  if (!entry || entry.expires <= now) return null;
-  const row = await get('SELECT id, answer, sources, web, expires_at FROM qa_cache WHERE id = ?', entry.id);
-  if (!row || Number(row.expires_at) <= now) { idx.delete(entry.qkey); return null; }
-  run('UPDATE qa_cache SET hits = hits + 1, last_hit = ? WHERE id = ?', now, entry.id).catch(() => {});
+  if (!entry || (!isPinned(entry) && entry.expires <= now)) return null;
+  const row = await fetchAnswer(entry.id);
+  if (!row || (!isPinnedRow(row) && Number(row.expires_at) <= now)) { idx.delete(entry.qkey); return null; }
+  bumpHits(entry.id, now).catch(() => {});
+  rememberEmb(entry);
   let sources = [];
   try { sources = row.sources ? JSON.parse(row.sources) : []; } catch { /* egal */ }
-  return { id: Number(row.id), answer: row.answer, sources, web: !!row.web, how };
+  return { id: Number(row.id), answer: row.answer, sources, web: !!row.web, how, pinned: isPinnedRow(row) };
 }
 
 let stores = 0;
+function packSources(sources) {
+  return Array.isArray(sources) && sources.length ? JSON.stringify(sources.slice(0, 12).map(({ url, title }) => ({ url, title }))) : null;
+}
+
 export async function store(question, lang, answer, { ttl = TTL.normal, web = false, sources = [], fetchImpl } = {}) {
   const idx = await load();
   const now = Date.now();
   const l = lang === 'en' ? 'en' : lang;
   const qkey = qkeyOf(l, question);
+  const existing = idx.get(qkey);
+  if (existing && isPinned(existing)) return existing.id; // von Hand gesetzte Antwort nicht überschreiben
   const life = web ? Math.min(ttl, TTL.web) : ttl;
-  const src = Array.isArray(sources) && sources.length ? JSON.stringify(sources.slice(0, 12).map(({ url, title }) => ({ url, title }))) : null;
-  await run(`INSERT INTO qa_cache (qkey, lang, question, answer, sources, web, hits, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
-    ON CONFLICT(qkey) DO UPDATE SET answer = excluded.answer, sources = excluded.sources, web = excluded.web, created_at = excluded.created_at, expires_at = excluded.expires_at`,
-  qkey, l, String(question).trim().slice(0, 300), String(answer).trim(), src, web ? 1 : 0, now, now + life);
-  const row = await get('SELECT id FROM qa_cache WHERE qkey = ?', qkey);
-  const entry = { id: Number(row.id), qkey, lang: l, question: String(question).trim().slice(0, 300), emb: idx.get(qkey)?.emb ?? null, expires: now + life };
+  const textQ = String(question).trim().slice(0, 300);
+  const row = await insertOrUpdateAuto({ qkey, lang: l, question: textQ, answer: String(answer).trim(), sources: packSources(sources), web, now, expires: now + life });
+  if (row && isPinnedRow(row)) {
+    // In der Datenbank liegt ein manueller Eintrag, den wir nicht angefasst haben
+    const keep = { id: Number(row.id), qkey, lang: l, question: existing?.question ?? textQ, emb: existing?.emb ?? null, expires: FAR_FUTURE, pinned: true };
+    idx.set(qkey, keep);
+    return keep.id;
+  }
+  const entry = { id: Number(row.id), qkey, lang: l, question: textQ, emb: existing?.emb ?? null, expires: now + life, pinned: false };
   idx.set(qkey, entry);
   count('stored');
-  if (!entry.emb) {
-    embed(question, fetchImpl).then((vec) => {
-      if (!vec) return;
-      entry.emb = vec;
-      return run('UPDATE qa_cache SET emb = ? WHERE id = ?', toB64(vec), entry.id);
-    }).catch(() => {});
-  }
+  if (!entry.emb) rememberEmb(entry, fetchImpl);
   if (++stores % 25 === 0 || idx.size > MAX_ROWS) await evict();
+  return entry.id;
+}
+
+// Feste Antwort anlegen (phpMyAdmin oder Admin): läuft nie ab und wird nicht verdrängt.
+export async function storeManual(question, lang, answer, { sources = [] } = {}) {
+  const idx = await load();
+  const now = Date.now();
+  const l = lang === 'en' ? 'en' : lang;
+  const textQ = String(question).trim().slice(0, 300);
+  const qkey = qkeyOf(l, textQ);
+  const row = await insertOrUpdateManual({ qkey, lang: l, question: textQ, answer: String(answer).trim(), sources: packSources(sources), now, expires: FAR_FUTURE });
+  const entry = { id: Number(row.id), qkey, lang: l, question: textQ, emb: idx.get(qkey)?.emb ?? null, expires: FAR_FUTURE, pinned: true };
+  idx.set(qkey, entry);
+  rememberEmb(entry);
   return entry.id;
 }
 
 // Begrenzt halten: Abgelaufenes weg, dann die am längsten nicht benutzten
 export async function evict() {
   const now = Date.now();
-  await run('DELETE FROM qa_cache WHERE expires_at <= ?', now);
-  await run('DELETE FROM qa_cache WHERE id NOT IN (SELECT id FROM qa_cache ORDER BY COALESCE(last_hit, created_at) DESC LIMIT ?)', MAX_ROWS);
+  await evictExpired(now);
+  await evictLru(MAX_ROWS);
   index = null;
   await load();
 }
@@ -216,22 +262,24 @@ setInterval(() => evict().catch(() => {}), 6 * HOUR).unref();
 export async function invalidate(id) {
   const n = Number(id);
   if (!Number.isInteger(n) || n <= 0) return false;
-  const r = await run('DELETE FROM qa_cache WHERE id = ?', n);
+  const r = await deleteById(n);
   if (index) for (const [k, e] of index) if (e.id === n) index.delete(k);
   if (r.rowsAffected) count('invalidated');
   return r.rowsAffected > 0;
 }
 export async function clearCache() {
-  await run('DELETE FROM qa_cache');
-  index = new Map();
+  await deleteAutoRows();
+  index = null;
   embedMemo.clear();
+  await load();
 }
 export async function removeEntry(id) { return invalidate(id); }
 
 export async function cacheStats() {
   await flush();
-  const rows = await get('SELECT COUNT(*) AS n, COALESCE(SUM(hits), 0) AS h, COALESCE(SUM(length(answer)), 0) AS bytes, COALESCE(SUM(emb IS NOT NULL), 0) AS e FROM qa_cache WHERE expires_at > ?', Date.now());
-  const top = await all('SELECT id, lang, question, hits, web, created_at, last_hit, expires_at FROM qa_cache WHERE expires_at > ? ORDER BY hits DESC, COALESCE(last_hit, created_at) DESC LIMIT 25', Date.now());
+  const now = Date.now();
+  const rows = await statsRow(now);
+  const top = await listTop(now, 25);
   const semanticKey = embeddingsOn() && !!(await getActiveProviderKey('gemini').catch(() => null))?.key;
   const saved = (stats.hits ?? 0) + (stats.smalltalk ?? 0) + (stats.knowledgeDirect ?? 0);
   const asked = saved + (stats.misses ?? 0);
@@ -243,8 +291,22 @@ export async function cacheStats() {
     maxRows: MAX_ROWS,
     bytes: Number(rows?.bytes ?? 0),
     withVectors: Number(rows?.e ?? 0),
+    pinned: Number(rows?.pinned ?? 0),
+    engine: usingMysql() ? 'mysql' : 'libsql',
+    engineState: mysqlState(),
     semantic: semanticKey,
-    top: top.map((r) => ({ id: Number(r.id), lang: r.lang, question: r.question, hits: Number(r.hits), web: !!r.web, created: Number(r.created_at), lastHit: r.last_hit ? Number(r.last_hit) : null, expires: Number(r.expires_at) })),
+    top: top.map((r) => ({
+      id: Number(r.id),
+      lang: r.lang,
+      question: r.question,
+      hits: Number(r.hits),
+      web: !!r.web,
+      pinned: isPinnedRow(r),
+      source: r.source || (isPinnedRow(r) ? 'manual' : 'auto'),
+      created: Number(r.created_at),
+      lastHit: r.last_hit ? Number(r.last_hit) : null,
+      expires: isPinnedRow(r) ? FAR_FUTURE : Number(r.expires_at),
+    })),
   };
 }
 export async function resetStats() { stats = { ...ZERO, since: Date.now() }; dirty = true; await flush(); }

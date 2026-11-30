@@ -24,6 +24,7 @@
     "express": "^5.1.0",
     "katex": "^0.19.1",
     "marked": "^15.0.12",
+    "mysql2": "^3.26.0",
     "nodemailer": "^10.3.1",
     "pdfjs-dist": "^4.10.38",
     "qrcode": "^1.5.4",

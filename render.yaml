@@ -56,3 +56,25 @@ services:
         sync: false
       - key: DATABASE_TOKEN
         sync: false
+      # Antwort-Speicher in MySQL/TiDB. Leer = qa_cache bleibt in Turso.
+      - key: MYSQL_URL
+        sync: false
+
+  # phpMyAdmin für den Antwort-Speicher (TiDB). Login im Browser, kein Passwort hier.
+  - type: web
+    name: apex-pma
+    runtime: docker
+    plan: free
+    rootDir: pma
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: PMA_HOST
+        value: gateway01.us-west-2.prod.aws.tidbcloud.com
+      - key: PMA_PORT
+        value: "4000"
+      - key: PMA_SSL
+        value: "1"
+      - key: PMA_SSL_VERIFY
+        value: "1"
+      - key: PMA_SSL_CA
+        value: /etc/ssl/certs/ca-certificates.crt
