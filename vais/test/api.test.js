@@ -402,7 +402,7 @@ test('Status-Seite ist öffentlich und verrät keine Schlüssel', async () => {
   // Keine Modell- oder Anbieternamen öffentlich (weder JSON noch Seite)
   assert.equal(data.providers, undefined);
   assert.equal(data.telegram, undefined);
-  const secret = /gpt-oss|llama|qwen|gemma|gemini|groq|openrouter|cerebras|mistral|nvidia|kimi|deepseek|nemotron|demo-|pollinations/i;
+  const secret = /gpt-oss|llama|qwen|gemma|gemini|groq|openrouter|cerebras|mistral|nvidia|kimi|deepseek|nemotron|\w-demo\b|pollinations/i;
   assert.doesNotMatch(JSON.stringify(data), secret);
   assert.doesNotMatch(html.replace(/<link[^>]*>|<script[^>]*><\/script>/g, ''), secret);
   // Details nur für Admins
