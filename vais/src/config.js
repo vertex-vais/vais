@@ -19,3 +19,6 @@ export const isStaff = (user) => isAdmin(user) || isMod(user);
 // Module gibt es nicht mehr – ApeX ist für alle (auch im Testmodus) die einzige KI.
 export const inTestMode = (user) => isStaff(user) && Number(user?.test_mode) === 1;
 export const isUnlimited = (user) => isAdmin(user) && Number(user?.test_mode) === 1;
+
+// Dateien/Bilder hochladen: vorerst für alle aus. Wieder an mit UPLOADS_ENABLED=1 (Server und App lesen nur diesen Schalter).
+export const UPLOADS_ENABLED = process.env.UPLOADS_ENABLED === '1';

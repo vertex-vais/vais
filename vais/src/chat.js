@@ -1,6 +1,6 @@
 import express, { Router } from 'express';
 import { maintenance, maintenanceText, blockDuringMaintenance } from './maintenance.js';
-import { isStaff, isAdmin, inTestMode, isUnlimited } from './config.js';
+import { isStaff, isAdmin, inTestMode, isUnlimited, UPLOADS_ENABLED } from './config.js';
 
 // ApeX ist die EINZIGE KI – für alle, auch für Admins und Mods im Testmodus (der bedeutet nur noch „keine Limits“ für Admins).
 // Die alten Module (Battle, Side by Side, Direkt, Agentenchats) ruhen: Code bleibt, ist aber nicht mehr erreichbar.
@@ -33,7 +33,7 @@ import { getActiveProviderKey, noteProviderKeyFailure } from './providerKeys.js'
 import { pickAvailable, isBusy } from './models.js';
 import { generateImage, editImage, helperModel, complete, transcribe } from './models.js';
 import { listModels, findModel, streamChat, displayName, describeModel, modelKey, demoMode, rankModels } from './models.js';
-import { extrasPrompt, cleanSuggestions, demoSuggestions } from './followups.js';
+import { titlePrompt } from './chatTitle.js';
 import { withUserKeys, currentKeyContext } from './userKeys.js';
 
 const MAX_MESSAGES = 120;         // so viele Nachrichten nehmen wir an (ältere werden zusammengefasst)
@@ -368,6 +368,14 @@ chat.post('/stream', wrap(async (req, res) => {
   if (!Array.isArray(messages) || !messages.length) throw new HttpError(400, t('Keine Nachricht.', 'No message.'));
   let clean = limitImages(messages.slice(-MAX_MESSAGES).map(cleanMessage));
   if (clean.at(-1).role !== 'user') throw new HttpError(400, t('Die letzte Nachricht muss von dir sein.', 'The last message must be yours.'));
+  // Hochladen ist vorerst aus (UPLOADS_ENABLED). Erlaubt bleibt nur „Bearbeiten“ eines von ApeX erstellten Bildes.
+  if (!UPLOADS_ENABLED) {
+    const att = Array.isArray(display?.attachments) ? display.attachments : [];
+    const last = clean.at(-1).content;
+    const imgs = Array.isArray(last) ? last.filter((p) => p.type === 'image_url').length : 0;
+    const editOnly = att.length === 1 && att[0]?.kind === 'image' && att[0]?.edit === true && imgs <= 1;
+    if ((att.length || imgs) && !editOnly) throw new HttpError(403, t('Dateien und Bilder hochladen geht gerade nicht. Schreib deine Frage einfach als Text. 🙂', 'Uploading files and images is turned off right now. Just type your question. 🙂'));
+  }
   const hasImages = imageCount(clean) > 0;
   // Websuche pro Nachricht (Schalter im Eingabefeld) – ohne neuen Chat; nicht bei Bildern und ApeX
   const webAsk = !!req.body?.web && row.modality !== 'image' && model !== 'agent';
@@ -990,38 +998,32 @@ chat.post('/extras', wrap(async (req, res) => {
   const msgs = await all('SELECT side, content FROM messages WHERE chat_id = ? AND turn = ? ORDER BY side', row.id, turn);
   const question = msgs.find((m) => m.side === -1)?.content ?? '';
   const answer = msgs.find((m) => m.side === 0)?.content ?? '';
-  if (!question) return res.json({ suggestions: [] });
-  // Titel: beim ersten Mal immer; später nur, wenn das Thema deutlich wechselt (gleiche Anfrage, keine Extrakosten)
+  // Nur noch der Chat-Titel (keine Vorschläge mehr unter Antworten). Ohne Titelwunsch: gar keine Modell-Anfrage.
   const wantTitle = !row.renamed && !row.incognito;
+  if (!question || !wantTitle) return res.json({});
   const firstTurn = turn === 0;
-  const imageMode = row.modality === 'image';
-
   if (demoMode) {
-    const demo = demoSuggestions(imageMode);
-    const s = t(demo.de, demo.en);
-    const title = wantTitle && firstTurn ? question.split(/\s+/).slice(0, 4).join(' ').slice(0, 60) : undefined;
+    const title = firstTurn ? question.split(/\s+/).slice(0, 4).join(' ').slice(0, 60) : undefined;
     if (title) await run('UPDATE chats SET title = ? WHERE id = ? AND renamed IS NULL', title, row.id);
-    return res.json({ title, suggestions: s });
+    return res.json({ title });
   }
   const model = await helperModel();
-  if (!model) return res.json({ suggestions: [] });
-
-  const prompt = extrasPrompt({ imageMode, wantTitle, firstTurn, currentTitle: row.title, question, answer });
+  if (!model) return res.json({});
+  const prompt = titlePrompt({ firstTurn, currentTitle: row.title, question, answer });
   try {
     const msg = await complete({ model: model.id, messages: [{ role: 'user', content: prompt }] });
     const raw = String(msg.content ?? '').replace(/^[\s\S]*?(\{[\s\S]*\})[\s\S]*$/, '$1');
     const data = JSON.parse(raw);
-    const suggestions = cleanSuggestions(data.suggestions);
     let title;
-    if (wantTitle && typeof data.title === 'string') {
+    if (typeof data.title === 'string') {
       title = data.title.replace(/["„“”]/g, '').replace(/[.\s]+$/, '').replace(/\s+/g, ' ').trim().slice(0, 60);
       if (title && title.toLowerCase() === String(row.title ?? '').toLowerCase()) title = undefined;
       if (title) await run('UPDATE chats SET title = ? WHERE id = ? AND renamed IS NULL', title, row.id);
     }
-    res.json({ title: title || undefined, suggestions });
+    res.json({ title: title || undefined });
   } catch (err) {
-    console.error('Extras fehlgeschlagen:', err.message);
-    res.json({ suggestions: [] });
+    console.error('Titel fehlgeschlagen:', err.message);
+    res.json({});
   }
 }));
 

@@ -3,7 +3,7 @@ import { randomBytes, randomInt, scrypt, timingSafeEqual, createHash } from 'nod
 import { promisify } from 'node:util';
 import { get, run, all, purgeChats } from './db.js';
 import { t, lang } from './i18n.js';
-import { isAdmin, isMod, isStaff, inTestMode, isUnlimited } from './config.js';
+import { isAdmin, isMod, isStaff, inTestMode, isUnlimited, UPLOADS_ENABLED } from './config.js';
 import { publicOrigin } from './canonical.js';
 import { sendCode } from './mailer.js';
 import { signupGuard, codeGuard } from './guard.js';
@@ -440,7 +440,7 @@ auth.get('/me', wrap(async (req, res) => {
   if (!user) return res.status(401).json({ error: t('Nicht angemeldet.', 'Not signed in.') });
   const flags = await get('SELECT welcomed, tour_seen FROM users WHERE id = ?', user.id);
   const welcomed = flags?.welcomed;
-  res.json({ user: { email: user.email, admin: isAdmin(user) || undefined, mod: isMod(user) || undefined, testMode: isStaff(user) ? inTestMode(user) : undefined, unlimited: isUnlimited(user) || undefined, welcome: !welcomed || undefined, tour: !flags?.tour_seen || undefined } });
+  res.json({ user: { email: user.email, admin: isAdmin(user) || undefined, mod: isMod(user) || undefined, testMode: isStaff(user) ? inTestMode(user) : undefined, unlimited: isUnlimited(user) || undefined, welcome: !welcomed || undefined, tour: !flags?.tour_seen || undefined, uploads: UPLOADS_ENABLED || undefined } });
 }));
 // Willkommens-Paket gesehen → nie wieder zeigen (auf keinem Gerät)
 auth.post('/welcomed', wrap(async (req, res) => {
