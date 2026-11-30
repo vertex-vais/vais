@@ -116,11 +116,13 @@ function paintQa(d) {
   ];
   $('#qa-tiles').innerHTML = list.map(([label, value, sub]) => `
     <div class="adm-tile"><span class="adm-tile-label">${esc(label)}</span><b>${num(value ?? 0)}</b><small title="${esc(sub)}">${esc(sub)}</small></div>`).join('');
-  $('#qa-info').textContent = `${t('Seit', 'Since')} ${when(c.since)} · ${c.semantic ? t('Bedeutungs-Vergleich an (Gemini-Key)', 'Meaning match on (Gemini key)') : t('Bedeutungs-Vergleich aus – mit einem Gemini-Key unter „API-Keys“ erkennt ApeX auch umformulierte Fragen', 'Meaning match off – add a Gemini key under “API keys” to also match reworded questions')} · ${t('Grundwissen', 'Knowledge')}: ${num(d.knowledge.notes)} ${t('Notizen', 'notes')}`;
+  const engine = c.engine === 'mysql' ? t('Speicher: MySQL (TiDB)', 'Store: MySQL (TiDB)') : t('Speicher: lokale Datenbank', 'Store: local database');
+  const pinned = c.pinned ? ` · ${t(`${num(c.pinned)} fest`, `${num(c.pinned)} pinned`)}` : '';
+  $('#qa-info').textContent = `${t('Seit', 'Since')} ${when(c.since)} · ${engine}${pinned} · ${c.semantic ? t('Bedeutungs-Vergleich an (Gemini-Key)', 'Meaning match on (Gemini key)') : t('Bedeutungs-Vergleich aus – mit einem Gemini-Key unter „API-Keys“ erkennt ApeX auch umformulierte Fragen', 'Meaning match off – add a Gemini key under “API keys” to also match reworded questions')} · ${t('Grundwissen', 'Knowledge')}: ${num(d.knowledge.notes)} ${t('Notizen', 'notes')}`;
   $('#qa-list').innerHTML = c.top.length ? c.top.map((r) => `
     <li>
-      <p class="adm-faq-q">${r.web ? '🌐' : '⚡'} ${esc(r.question)} <span class="muted">(${esc(r.lang)})</span></p>
-      <small class="muted">${t(`${num(r.hits)}× genutzt`, `used ${num(r.hits)}×`)} · ${t('läuft ab', 'expires')} ${when(r.expires)}</small>
+      <p class="adm-faq-q">${r.pinned ? '📌' : (r.web ? '🌐' : '⚡')} ${esc(r.question)} <span class="muted">(${esc(r.lang)})</span></p>
+      <small class="muted">${t(`${num(r.hits)}× genutzt`, `used ${num(r.hits)}×`)} · ${r.pinned ? t('bleibt gespeichert', 'kept') : `${t('läuft ab', 'expires')} ${when(r.expires)}`}</small>
       <div class="adm-row"><button class="adm-link danger" data-qa-del="${r.id}">${t('Entfernen', 'Remove')}</button></div>
     </li>`).join('') : `<li class="adm-empty">${t('Noch nichts gespeichert.', 'Nothing stored yet.')}</li>`;
 }
@@ -128,7 +130,7 @@ async function loadQa() {
   try { paintQa(await api('answer-cache')); } catch (err) { toast(err.message); }
 }
 $('#qa-clear').addEventListener('click', async () => {
-  if (!confirm(t('Alle gespeicherten Antworten löschen? Die nächsten Fragen gehen wieder an die KI.', 'Delete all stored answers? The next questions go to the AI again.'))) return;
+  if (!confirm(t('Automatisch gespeicherte Antworten löschen? Von Hand angelegte (📌) bleiben. Die nächsten Fragen gehen wieder an die KI.', 'Delete automatically stored answers? Manually added ones (📌) stay. The next questions go to the AI again.'))) return;
   try { paintQa(await api('answer-cache/clear', {})); toast(t('Speicher geleert', 'Memory cleared')); } catch (err) { toast(err.message); }
 });
 $('#qa-list').addEventListener('click', async (e) => {

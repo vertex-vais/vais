@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.DATABASE_URL = `file:${join(mkdtempSync(join(tmpdir(), 'vais-qa-')), 'qa.db')}`;
+delete process.env.MYSQL_URL;
 process.env.ANSWER_CACHE_MAX_ROWS = '50';
 delete process.env.GEMINI_API_KEY;
 
@@ -14,6 +15,7 @@ const tm = await import('../src/textmatch.js');
 const kb = await import('../src/knowledge.js');
 const { MODEL_NAMES } = await import('../src/secrecy.js');
 const { run } = await import('../src/db.js');
+const { cacheRun } = await import('../src/cacheDb.js');
 
 test('Gleiche Frage erkennen – mit hoher Schwelle', () => {
   const same = [
@@ -171,4 +173,50 @@ test('Grundwissen: Obsidian-Format (Frontmatter, [[Links]]) und keine Modell-/An
     const text = readFileSync(file, 'utf8');
     assert.doesNotMatch(text, MODEL_NAMES, `${file} nennt ein Modell oder einen Anbieter`);
   }
+});
+
+test('Manuell gesetzte Antworten laufen nicht ab, werden nicht verdrängt und nicht überschrieben', async () => {
+  await qa.clearCache();
+  const id = await qa.storeManual('Was ist die Antwort auf alles?', 'de', 'Zweiundvierzig ist die Antwort auf alles, klar und ohne Umschweife.');
+  assert.ok(id > 0);
+  // Ablaufdatum in der Vergangenheit – trotzdem finden, weil festgehalten
+  await run('UPDATE qa_cache SET expires_at = ? WHERE id = ?', Date.now() - 1, id);
+  await qa.reloadIndex();
+  await qa.evict();
+  const kept = await qa.lookup('Was ist die Antwort auf alles?', 'de');
+  assert.ok(kept, 'manueller Eintrag bleibt nach Ablauf und evict');
+  assert.equal(kept.pinned, true);
+  // Automatisches Speichern darf die feste Antwort nicht ersetzen
+  const sameId = await qa.store('Was ist die Antwort auf alles?', 'de', 'Diese automatische Antwort darf die feste nicht überschreiben, auch wenn sie lang genug ist.');
+  assert.equal(sameId, id);
+  assert.match((await qa.lookup('Was ist die Antwort auf alles?', 'de')).answer, /Zweiundvierzig/);
+  // LRU: viele neue auto-Einträge dürfen den manuellen nicht verdrängen
+  for (let i = 0; i < 60; i++) await qa.store(`Was ist Begriff Nummer ${i}?`, 'de', `Begriff ${i} ist ein Beispiel mit genug Text für den Speicher.`);
+  await qa.evict();
+  assert.ok(await qa.lookup('Was ist die Antwort auf alles?', 'de'), 'manueller Eintrag überlebt LRU');
+  const s = await qa.cacheStats();
+  assert.equal(s.engine, 'libsql');
+  assert.ok(s.pinned >= 1);
+  // Speicher leeren entfernt nur automatische Einträge
+  await qa.clearCache();
+  assert.ok(await qa.lookup('Was ist die Antwort auf alles?', 'de'), 'clearCache behält manuelle Einträge');
+  assert.equal((await qa.cacheStats()).rows, 1);
+  await qa.invalidate(id);
+  assert.equal(await qa.lookup('Was ist die Antwort auf alles?', 'de'), null);
+});
+
+test('Einträge ohne Schlüssel und ohne Vektor treffen trotzdem genau und ähnlich', async () => {
+  await qa.clearCache();
+  await cacheRun(
+    `INSERT INTO qa_cache (qkey, lang, question, answer, sources, web, hits, created_at, expires_at, pinned, source)
+     VALUES (?, ?, ?, ?, NULL, 0, 0, ?, ?, 1, 'manual')`,
+    '', 'de', 'Was ist Photosynthese?', 'Photosynthese ist die Umwandlung von Lichtenergie in chemische Energie in Pflanzen.', Date.now(), 0,
+  );
+  await qa.reloadIndex();
+  const exact = await qa.lookup('was ist photosynthese', 'de');
+  assert.equal(exact?.how, 'exact');
+  assert.match(exact.answer, /Photosynthese/);
+  assert.equal((await qa.lookup('Was ist eigentlich Photosynthese?', 'de'))?.how, 'fuzzy');
+  await qa.invalidate(exact.id);
+  await qa.clearCache();
 });
