@@ -1,6 +1,12 @@
 html, body { margin: 0; background: transparent; overflow: hidden; }
-body { height: 40px; display: grid; place-items: center; }
-.pill { min-width: 64px; height: 32px; padding: 0 16px; border-radius: 999px; background: #000; color: #fff;
-  display: grid; place-items: center; font-size: 18px; box-shadow: 0 4px 16px rgba(0,0,0,.35); animation: drop .25s ease both; }
+body { height: 44px; display: grid; place-items: center; }
+.pill { min-width: 72px; max-width: 280px; height: 36px; padding: 0 14px 0 10px; border-radius: 999px; background: #000; color: #fff;
+  display: flex; align-items: center; gap: 8px; font: 600 13px/1.2 -apple-system, "Segoe UI", sans-serif; box-shadow: 0 4px 16px rgba(0,0,0,.35); animation: drop .25s ease both; }
 .pill.control { box-shadow: 0 0 0 2px #2f7bff, 0 4px 16px rgba(47,123,255,.5); }
+#emoji { font-size: 16px; }
+#task { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.spin { width: 12px; height: 12px; border: 2px solid #555; border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; flex: none; }
+.spin[hidden] { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes drop { from { transform: translateY(-12px) scale(.9); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .spin, .pill { animation: none; } }

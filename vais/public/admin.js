@@ -396,6 +396,7 @@ async function loadUsers() {
           <span class="adm-user"><b>${esc(u.email)}</b>
             <small>${t('seit', 'since')} ${new Date(u.created).toLocaleDateString(LOCALE)} · ${num(u.chats)} Chats${u.lastActive ? ` · ${t('aktiv', 'active')} ${when(u.lastActive)}` : ''}${u.verified ? '' : ` · ${t('nicht bestätigt', 'not verified')}`}</small></span>
           ${u.mod ? '<span class="adm-pill mod">Mod</span>' : ''}
+          ${role === 'admin' ? `<label class="adm-plan"><span>Plan</span><select data-plan-user="${u.id}">${['free','plus','pro','ultra'].map((p) => `<option value="${p}" ${((u.plan || 'free') === p) ? 'selected' : ''}>${p}</option>`).join('')}</select></label>` : ''}
           ${u.admin ? '<span class="adm-pill">Admin</span>' : `${role === 'admin' ? `<button class="adm-btn small" data-role="${u.id}" data-to="${u.mod ? '' : 'mod'}" data-email="${esc(u.email)}">${u.mod ? t('Mod entziehen', 'Remove mod') : t('Zum Mod machen', 'Make mod')}</button>` : ''}${u.mod && role !== 'admin' ? '' : `<button class="adm-btn small${u.blocked ? '' : ' danger'}" data-block="${u.id}" data-to="${u.blocked ? '0' : '1'}" data-email="${esc(u.email)}">${u.blocked ? t('Entsperren', 'Unblock') : t('Sperren', 'Block')}</button>`}`}
         </div>
         <div class="adm-use">
@@ -411,6 +412,12 @@ async function loadUsers() {
   }
 }
 $('#user-q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(loadUsers, 250); });
+$('#users').addEventListener('change', async (e) => {
+  const sel = e.target.closest('[data-plan-user]');
+  if (!sel) return;
+  try { await api('plan', { userId: Number(sel.dataset.planUser), plan: sel.value }); toast(t('Plan gespeichert ✓', 'Plan saved ✓')); }
+  catch (err) { toast(err.message); loadUsers(); }
+});
 $('#users').addEventListener('click', async (e) => {
   const roleBtn = e.target.closest('[data-role]');
   if (roleBtn) {
@@ -656,6 +663,7 @@ function pkKeyRow(k) {
       <span class="ck-label"><span>${esc(k.label)}</span> <code>${esc(k.masked)}</code>
         <small class="ck-badge">${saved ? t('gespeichert', 'saved') : 'Render'}</small>
         ${saved && !k.enabled ? '' : `<span class="adm-key-state ${k.state}">${st[k.state] ?? ''}${k.until ? ` ${t('bis', 'until')} ${when(k.until)}` : ''}</span>`}
+        ${k.useFor && k.useFor !== 'all' ? `<small class="ck-badge">${k.useFor === 'bot' ? t('nur ApeX Bot', 'ApeX Bot only') : t('nur Chat', 'chat only')}</small>` : `<small class="ck-badge">${t('Chat und ApeX Bot', 'chat and ApeX Bot')}</small>`}
         ${k.baseUrl ? `<small class="muted">${esc(k.baseUrl)} · ${esc(k.model || '')}</small>` : ''}
         ${k.readable ? '' : `<small class="ck-bad">${t('nicht lesbar – bitte neu eintragen', 'unreadable – please add again')}</small>`}</span>
       ${saved ? `
@@ -715,7 +723,7 @@ $('#pk-form')?.addEventListener('submit', async (e) => {
   btn.disabled = true;
   btn.textContent = t('Teste …', 'Testing …');
   try {
-    const data = await api('provider-keys', { provider, label, key, baseUrl, model });
+    const data = await api('provider-keys', { provider, label, key, baseUrl, model, useFor: $('#pk-usefor')?.value || 'all' });
     renderProviderKeys(data);
     $('#pk-label').value = '';
     $('#pk-value').value = '';

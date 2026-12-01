@@ -198,6 +198,11 @@
         <select class="adm-input" id="pk-provider" aria-label="Anbieter" data-en-aria-label="Provider"></select>
         <input class="adm-input" id="pk-label" maxlength="40" autocomplete="off" placeholder="Bezeichnung (optional)" data-en-placeholder="Label (optional)" aria-label="Bezeichnung" data-en-aria-label="Label">
         <input class="adm-input" id="pk-value" type="password" autocomplete="off" spellcheck="false" placeholder="Neuen Schlüssel einfügen" data-en-placeholder="Paste new key" aria-label="Schlüssel" data-en-aria-label="Key">
+        <select class="adm-input" id="pk-usefor" aria-label="Verwenden für" data-en-aria-label="Use for">
+          <option value="all" data-en="Chat and ApeX Bot">Chat und ApeX Bot</option>
+          <option value="chat" data-en="Chat only">Nur Chat</option>
+          <option value="bot" data-en="ApeX Bot only">Nur ApeX Bot</option>
+        </select>
         <button class="adm-btn primary" type="submit" data-en="Add">Hinzufügen</button>
         <div class="pk-extra" id="pk-extra" hidden>
           <input class="adm-input" id="pk-base" autocomplete="off" spellcheck="false" placeholder="Basis-URL, z. B. https://api.example.com/v1" data-en-placeholder="Base URL, e.g. https://api.example.com/v1" aria-label="Basis-URL" data-en-aria-label="Base URL">
@@ -206,6 +211,12 @@
       </form>
       <p class="adm-hint" data-en="The key is tested before it is saved.">Der Schlüssel wird vor dem Speichern getestet.</p>
       <p class="adm-hint" id="pk-nvidia" hidden data-en="NVIDIA’s free tier is meant as a backup, not as the main model. The switch above decides whether normal users get it when other providers are full.">Das kostenlose NVIDIA-Kontingent ist als Ersatz gedacht, nicht als Hauptmodell. Der Schalter oben entscheidet, ob normale Nutzer es bekommen, wenn andere Anbieter voll sind.</p>
+    </section>
+
+    <section class="adm-card" data-admin-only id="bot-keys-card">
+      <h2 data-en="API keys for ApeX Bots">API-Keys für ApeX Bots</h2>
+      <p class="adm-sub" data-en="Same encrypted storage as the keys above. Choose “ApeX Bot only” or “Chat and ApeX Bot” when you add a key. These keys are used when ApeX works on a paired PC – they are never shown to users, and neither are the providers.">Gleicher verschlüsselter Speicher wie die Schlüssel oben. Wähle beim Hinzufügen „Nur ApeX Bot“ oder „Chat und ApeX Bot“. Diese Keys nutzt ApeX, wenn es auf einem verbundenen PC arbeitet – Nutzer sehen sie nie, und auch nicht die Anbieter.</p>
+      <p class="adm-hint" data-en="Add the key in the form above and set “Use for” accordingly. Existing keys can be added again with the right setting.">Füge den Schlüssel im Formular oben hinzu und setze „Verwenden für“ entsprechend. Vorhandene Keys kannst du mit der passenden Einstellung erneut anlegen.</p>
     </section>
 
     <section class="adm-card" data-admin-only id="user-keys-card">

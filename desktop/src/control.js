@@ -30,7 +30,10 @@ function toKey(name, Key) {
   throw new Error(`Taste ${name} unbekannt`);
 }
 
+const isSmoke = () => process.env.APEX_SMOKE === '1' || process.argv.includes('--smoke');
+
 async function screenshot({ display = 0, maxWidth = 1600 }) {
+  if (isSmoke()) return { mime: 'image/jpeg', base64: 'AAAA', width: 320, height: 180, scale: 1, bounds: { x: 0, y: 0, width: 320, height: 180 } };
   const displays = screen.getAllDisplays();
   const d = displays[display] ?? screen.getPrimaryDisplay();
   const scale = Math.min(1, maxWidth / d.size.width);
@@ -44,6 +47,7 @@ async function screenshot({ display = 0, maxWidth = 1600 }) {
 
 async function run(action, { signal } = {}) {
   if (signal?.aborted) throw new Error('gestoppt');
+  if (isSmoke()) return action.kind === 'screenshot' ? screenshot(action) : { done: true, smoke: true };
   if (action.kind === 'screenshot') return screenshot(action);
   const { mouse, keyboard, Point, Button, Key } = nutjs();
   const button = { left: Button.LEFT, right: Button.RIGHT, middle: Button.MIDDLE }[action.button ?? 'left'];

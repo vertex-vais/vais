@@ -93,6 +93,7 @@ for (const col of ['created_at INTEGER', 'last_seen INTEGER', 'device TEXT']) {
   try { await client.execute(`ALTER TABLE sessions ADD COLUMN ${col}`); } catch { /* gibt es schon */ }
 }
 try { await client.execute('ALTER TABLE users ADD COLUMN role TEXT'); } catch { /* gibt es schon */ }
+try { await client.execute('ALTER TABLE users ADD COLUMN plan TEXT'); } catch { /* gibt es schon */ }
 
 // Mitteilungen vom Admin an alle oder bestimmte Nutzer
 await client.execute(`CREATE TABLE IF NOT EXISTS announcements (

@@ -8,10 +8,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const servers = [];
-after(() => servers.forEach((s) => s.kill()));
+after(() => servers.forEach((s) => { try { s.kill('SIGKILL'); } catch { /* schon weg */ } }));
 
 async function startServer(extra) {
-  const PORT = String(5900 + Math.floor(Math.random() * 900));
+  const PORT = String(10000 + Math.floor(Math.random() * 20000));
   const db = `file:${join(mkdtempSync(join(tmpdir(), 'vais-desk-')), 'd.db')}`;
   const env = { ...process.env, PORT, DATABASE_URL: db, ADMIN_EMAILS: 'admin@example.com', AUTH_RATE_LIMIT: '1000', SIGNUPS_PER_IP_DAY: '1000', CODES_PER_IP_DAY: '1000', ...extra };
   for (const k of ['OPENROUTER_API_KEY', 'GROQ_API_KEY', 'GEMINI_API_KEY', 'CEREBRAS_API_KEY', 'MISTRAL_API_KEY', 'BREVO_API_KEY', 'SMTP_HOST', 'GOOGLE_CLIENT_ID']) delete env[k];
@@ -23,7 +23,7 @@ async function startServer(extra) {
   servers.push(proc);
   const BASE = `http://localhost:${PORT}`;
   for (let i = 0; i < 100; i++) {
-    try { if ((await fetch(`${BASE}/healthz`)).ok) return { BASE, db, log: () => log }; } catch { /* startet noch */ }
+    try { if ((await fetch(`http://127.0.0.1:${PORT}/healthz`)).ok) return { BASE, db, log: () => log }; } catch { /* startet noch */ }
     await new Promise((r) => setTimeout(r, 150));
   }
   throw new Error(`Server startet nicht:\n${log}`);
@@ -53,8 +53,8 @@ async function signUp(srv, email) {
   return c;
 }
 
-test('Ohne DESKTOP_PAIRING gibt es keine Kopplung (live aus)', async () => {
-  const srv = await startServer({});
+test('Mit DESKTOP_PAIRING=0 gibt es keine Kopplung', async () => {
+  const srv = await startServer({ DESKTOP_PAIRING: '0' });
   const app = client(srv.BASE);
   assert.equal((await app.json('/api/desktop/pair/start', { name: 'PC' }, { origin: false })).status, 404);
   const user = await signUp(srv, 'u@example.com');
@@ -65,11 +65,13 @@ test('Ohne DESKTOP_PAIRING gibt es keine Kopplung (live aus)', async () => {
 test('Kopplung: Code → bestätigen → Schlüssel einmal → widerrufen', async () => {
   const srv = await startServer({ DESKTOP_PAIRING: '1' });
   const pc = client(srv.BASE);
-  const user = await signUp(srv, 'leeam@example.com');
+  const user = await signUp(srv, 'admin@example.com');
 
   const start = await pc.json('/api/desktop/pair/start', { name: 'Leeams PC · Windows' }, { origin: false });
   assert.equal(start.status, 200);
   assert.match(start.data.code, /^\d{6}$/);
+  assert.match(start.data.qrPayload, new RegExp(`apex://pair/v1/${start.data.code}`));
+  assert.ok(String(start.data.qrDataUrl).startsWith('data:image/png;base64,'));
   const ttl = start.data.expiresAt - Date.now();
   assert.ok(ttl > 9 * 60 * 1000 && ttl <= 10 * 60 * 1000);
 
@@ -90,7 +92,7 @@ test('Kopplung: Code → bestätigen → Schlüssel einmal → widerrufen', asyn
   const got = await pc.json('/api/desktop/pair/poll', { pairId: start.data.pairId, pollSecret: start.data.pollSecret }, { origin: false });
   assert.equal(got.status, 200);
   assert.match(got.data.token, /^apxd_/);
-  assert.equal(got.data.user, 'leeam@example.com');
+  assert.equal(got.data.user, 'admin@example.com');
   // nur einmal abholbar
   assert.equal((await pc.json('/api/desktop/pair/poll', { pairId: start.data.pairId, pollSecret: start.data.pollSecret }, { origin: false })).status, 410);
 
@@ -103,13 +105,17 @@ test('Kopplung: Code → bestätigen → Schlüssel einmal → widerrufen', asyn
   assert.ok(!JSON.stringify(rows).includes(got.data.token));
 
   const auth = { headers: { Authorization: `Bearer ${got.data.token}` } };
-  assert.equal((await pc.json('/api/desktop/whoami', undefined, auth)).data.user, 'leeam@example.com');
+  assert.equal((await pc.json('/api/desktop/whoami', undefined, auth)).data.user, 'admin@example.com');
 
   const list = await user.json('/api/desktop/devices');
   assert.equal(list.data.devices.length, 1);
   assert.ok(!JSON.stringify(list.data).includes('apxd_'));
-  // fremde Nutzer können nicht trennen
+  // fremde Nutzer können nicht trennen (Free: kein Zugang; Plus: Gerät nicht ihres)
   const other = await signUp(srv, 'other@example.com');
+  assert.equal((await other.json('/api/desktop/devices/revoke', { id: list.data.devices[0].id })).status, 403);
+  const admin = user;
+  const others = (await admin.json('/api/admin/users')).data.users.find((u) => u.email === 'other@example.com');
+  assert.equal((await admin.json('/api/admin/plan', { userId: others.id, plan: 'plus' })).status, 200);
   assert.equal((await other.json('/api/desktop/devices/revoke', { id: list.data.devices[0].id })).status, 404);
   assert.equal((await user.json('/api/desktop/devices/revoke', { id: list.data.devices[0].id })).status, 200);
   assert.equal((await pc.json('/api/desktop/whoami', undefined, auth)).status, 401);

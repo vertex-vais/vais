@@ -55,6 +55,7 @@ await run(`CREATE TABLE IF NOT EXISTS provider_api_keys (
   model_name TEXT,
   created_at INTEGER NOT NULL
 )`);
+try { await run('ALTER TABLE provider_api_keys ADD COLUMN use_for TEXT'); } catch { /* gibt es schon */ }
 
 const SOURCES = ['DATABASE_TOKEN', 'SMTP_PASS', 'BREVO_API_KEY', 'GOOGLE_CLIENT_SECRET'];
 
@@ -163,6 +164,7 @@ function rowPublic(r, readable) {
     model: r.model_name || null,
     created: Number(r.created_at),
     readable,
+    useFor: r.use_for === 'chat' || r.use_for === 'bot' ? r.use_for : 'all',
   };
 }
 
@@ -220,7 +222,7 @@ function endpointOf(raw) {
 }
 
 export async function listProviderKeysPublic() {
-  const rows = await all('SELECT id, provider, label, secret, last4, enabled, base_url, model_name, created_at FROM provider_api_keys ORDER BY provider, id');
+  const rows = await all('SELECT id, provider, label, secret, last4, enabled, base_url, model_name, created_at, use_for FROM provider_api_keys ORDER BY provider, id');
   return {
     providers: catalogPublic(),
     keys: rows.map((r) => rowPublic(r, decryptSecret(r.secret) !== null)),
@@ -228,7 +230,7 @@ export async function listProviderKeysPublic() {
   };
 }
 
-export async function addProviderKey({ provider, label: labelRaw, key: keyRaw, baseUrl, model } = {}) {
+export async function addProviderKey({ provider, label: labelRaw, key: keyRaw, baseUrl, model, useFor: useForRaw } = {}) {
   const spec = CATALOG[provider];
   if (!spec) throw fail(t('Unbekannter Anbieter.', 'Unknown provider.'));
   if (spec.retired) throw fail(t(`${spec.label} wurde ${spec.retiredNote} – neue Schlüssel sind nicht mehr möglich.`, `${spec.labelEn} was ${spec.retiredNoteEn} – new keys are no longer possible.`));
@@ -236,6 +238,7 @@ export async function addProviderKey({ provider, label: labelRaw, key: keyRaw, b
   let label = String(labelRaw ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!label) label = `${spec.label.replace(/\s*\(.*\)$/, '')} ••••${key.slice(-4)}`.slice(0, 40);
   if (label.length < 2) throw fail(t('Die Bezeichnung ist zu kurz.', 'The label is too short.'));
+  const useFor = ['chat', 'bot', 'all'].includes(String(useForRaw ?? '').toLowerCase()) ? String(useForRaw).toLowerCase() : 'all';
   if (!/^[\x21-\x7e]{16,400}$/.test(key)) throw fail(t('Das sieht nicht wie ein Schlüssel aus.', 'That does not look like a key.'));
   let base = null;
   let modelName = null;
@@ -248,8 +251,8 @@ export async function addProviderKey({ provider, label: labelRaw, key: keyRaw, b
   if (await get('SELECT id FROM provider_api_keys WHERE provider = ? AND key_hash = ?', provider, keyHash)) throw fail(t('Diesen Schlüssel gibt es schon.', 'This key already exists.'));
   const { last4 } = maskKey(key);
   await run(
-    'INSERT INTO provider_api_keys (provider, label, secret, key_hash, last4, enabled, base_url, model_name, created_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)',
-    provider, label, encryptSecret(key), keyHash, last4, base, modelName, Date.now(),
+    'INSERT INTO provider_api_keys (provider, label, secret, key_hash, last4, enabled, base_url, model_name, created_at, use_for) VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?, ?)',
+    provider, label, encryptSecret(key), keyHash, last4, base, modelName, Date.now(), useFor,
   );
   await refreshKeyCache();
   const row = await get('SELECT id, label, last4 FROM provider_api_keys WHERE provider = ? AND key_hash = ?', provider, keyHash);
@@ -487,7 +490,7 @@ export async function testPlainKey({ provider, key, baseUrl, model } = {}, fetch
 // jeweils nur mit den letzten 4 Zeichen. runtime(provider, key) liefert Zustand und Verbrauch
 // (kommt aus models.js; der Schlüssel selbst verlässt den Server nie).
 export async function listUnifiedKeys(runtime = () => ({})) {
-  const rows = await all('SELECT id, provider, label, secret, last4, enabled, base_url, model_name, created_at FROM provider_api_keys ORDER BY provider, id');
+  const rows = await all('SELECT id, provider, label, secret, last4, enabled, base_url, model_name, created_at, use_for FROM provider_api_keys ORDER BY provider, id');
   const now = Date.now();
   const flat = [];
   const providers = catalogPublic().map((p) => {
