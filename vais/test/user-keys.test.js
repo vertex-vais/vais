@@ -146,3 +146,23 @@ test('Admin: Liste maskiert, Einsicht nur protokolliert, Deaktivieren ohne Einsi
   assert.equal((await db.get('SELECT COUNT(*) n FROM user_api_keys WHERE id = ?', k.id)).n, 0);
   assert.equal((await uk.contextFor(USER)).keys.length, 0);
 });
+
+test('OpenAI-Key: Test gegen api.openai.com, Standard-Modell in der Liste, zählt zum Limit', async () => {
+  const KEY = 'sk-proj-user-openai-key-1234567890oaia';
+  let seen;
+  const out = await uk.addOwnKey(USER, { provider: 'openai', key: KEY, label: 'Mein OpenAI', useFor: 'bot' }, {
+    fetchImpl: async (url, opts) => { seen = { url, auth: opts.headers.Authorization }; return okFetch(); },
+    limit: 5,
+  });
+  assert.equal(seen.url, 'https://api.openai.com/v1/models');
+  assert.equal(seen.auth, `Bearer ${KEY}`);
+  assert.equal(out.key.provider, 'openai');
+  assert.equal(out.key.useFor, 'bot');
+  assert.ok(!JSON.stringify(out).includes(KEY));
+  const listed = await uk.runWithUserKeys(USER, () => models.listModels());
+  assert.ok(listed.some((m) => m.id === 'openai:gpt-4o-mini' && m.own), 'gpt-4o-mini als eigenes Modell');
+  const ranked = models.rankModels('agent', listed);
+  assert.equal(ranked[0].id, 'openai:gpt-4o-mini');
+  await uk.removeOwnKey(USER, out.key.id);
+});
+

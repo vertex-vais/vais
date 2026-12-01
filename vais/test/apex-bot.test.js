@@ -157,12 +157,14 @@ test('WebSocket, Bildschirm-Vorschau, Chat-Relay, Queue und Freigabe', async () 
   const cancel = await user.json('/api/desktop/queue', { deviceId: id, action: 'cancel' });
   assert.equal(cancel.status, 200);
 
-  // Downloads-Form (ohne echte Release-Dateien: „bald verfügbar“)
+  // Downloads: fertige Installer oder Fallback auf desktop-v0.1.0 (nicht „bald verfügbar“, wenn ein Release existiert)
   const dl = await user.json('/api/desktop/downloads');
   assert.equal(dl.status, 200);
-  assert.equal(typeof dl.data.windows.ok, 'boolean');
+  assert.equal(dl.data.windows.ok, true);
+  assert.match(dl.data.windows.url, /\.exe$/i);
   assert.ok(dl.data.source.includes('github.com/vertex-vais/vais'));
-  if (!dl.data.windows.ok) assert.equal(dl.data.windows.label, 'bald verfügbar');
+  assert.equal(dl.data.mac.ok, true);
+  assert.match(dl.data.mac.url, /\.dmg$/i);
 
   ws.close();
 });

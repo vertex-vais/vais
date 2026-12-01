@@ -276,7 +276,7 @@ test('Cursor-Keys nur für Admins, Antwort ohne den Schlüssel', async () => {
   const unified = await admin.call('/api/admin/keys');
   assert.equal(unified.status, 200);
   const ids = unified.data.providers.map((p) => p.id);
-  for (const id of ['cursor', 'groq', 'openrouter', 'gemini', 'nvidia', 'custom', 'github']) assert.ok(ids.includes(id), id);
+  for (const id of ['cursor', 'groq', 'openai', 'openrouter', 'gemini', 'nvidia', 'custom', 'github']) assert.ok(ids.includes(id), id);
   assert.ok(unified.data.providers.every((p) => Array.isArray(p.keys)));
   assert.deepEqual(Object.keys((await admin.call('/api/admin/provider-keys')).data), Object.keys(unified.data));
   // Test vor dem Speichern: ungültige Eingaben werden gar nicht erst gespeichert

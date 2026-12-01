@@ -128,18 +128,25 @@
       </section>
       <section class="board apexbot-board" id="apexbot" hidden>
         <div class="board-inner ab-inner">
-          <p class="prem-badge"><span data-en="From the Plus plan">Ab dem Plus-Plan</span></p>
-          <h1 class="board-title" data-en="ApeX Bot">ApeX Bot</h1>
-          <p class="board-sub" data-en="ApeX on your computer: you chat from your phone, ApeX works on the PC. You see what it does, you approve actions, and you can stop everything at any time.">ApeX auf deinem Computer: Du schreibst vom Handy, ApeX arbeitet auf dem PC. Du siehst, was passiert, gibst Aktionen frei und kannst jederzeit stoppen.</p>
+          <header class="ab-card ab-hero">
+            <img class="ab-avatar" src="/icons/apex-192-v3.png" width="72" height="72" alt="">
+            <div class="ab-hero-copy">
+              <p class="prem-badge"><span data-en="From the Plus plan">Ab dem Plus-Plan</span></p>
+              <h1 class="board-title" data-en="ApeX Bot">ApeX Bot</h1>
+              <p class="ab-hero-status" id="ab-hero-status" data-en="No PC connected yet.">Noch kein PC verbunden.</p>
+              <p class="board-sub" data-en="You chat from your phone, ApeX works on the PC. You see what happens, you approve actions, and you can stop everything at any time.">Du schreibst vom Handy, ApeX arbeitet auf dem PC. Du siehst, was passiert, gibst Aktionen frei und kannst jederzeit stoppen.</p>
+            </div>
+          </header>
 
-          <div class="ab-tabs" role="tablist">
+          <nav class="ab-tabs" role="navigation" aria-label="ApeX Bot" data-en-aria-label="ApeX Bot">
             <button type="button" class="ab-tab" data-ab="info" aria-selected="true" data-en="How it works">So geht’s</button>
             <button type="button" class="ab-tab" data-ab="download" data-en="Download">Download</button>
             <button type="button" class="ab-tab" data-ab="pair" data-en="Connect PC">PC verbinden</button>
             <button type="button" class="ab-tab" data-ab="chat" data-en="Chat">Chat</button>
-          </div>
+          </nav>
 
-          <div class="ab-panel" data-ab-panel="info">
+          <article class="ab-card" id="ab-howto" data-ab-panel="info">
+            <h2 data-en="How it works">So geht’s</h2>
             <ol class="ab-steps">
               <li><b data-en="Download">Download</b> <span data-en="Install ApeX on your Windows PC (Mac later).">Installiere ApeX auf deinem Windows-PC (Mac folgt). Beim ersten Start erklärt die App alles – inkl. großem Not-Aus.</span></li>
               <li><b data-en="Connect">Verbinden</b> <span data-en="The PC shows a 6-digit code and a QR code. Enter the code here or scan the QR code.">Der PC zeigt einen 6-stelligen Code und einen QR-Code. Tippe den Code hier ein oder scanne den QR-Code.</span></li>
@@ -147,36 +154,33 @@
               <li><b data-en="Approve or stop">Freigeben oder stoppen</b> <span data-en="By default ApeX asks before each action (on the phone and on the PC). Emergency stop: Esc, Ctrl+Shift+Esc, or the red button.">Standard: ApeX fragt vor jeder Aktion (Handy und PC). Not-Aus: Esc, Strg+Shift+Esc oder der rote Knopf.</span></li>
               <li><b data-en="Screen preview (optional)">Bildschirm-Vorschau (optional)</b> <span data-en="Turn it on on the PC. Then you can watch a live preview here – view only, no clicking from the phone. A clear indicator shows on the PC while it streams. You can stop it any time.">Schalte sie auf dem PC ein. Dann siehst du hier eine Live-Vorschau – nur ansehen, kein Klicken vom Handy. Am PC leuchtet ein Hinweis, solange gestreamt wird. Jederzeit aus.</span></li>
             </ol>
-            <div class="ab-safety">
-              <h2 data-en="Safety">Sicherheit</h2>
-              <ul>
-                <li data-en="Ask before each action is the default. “Workspace only” allows screenshots only; “Full access” skips the ask, but the emergency stop always works.">„Vor jeder Aktion fragen“ ist der Standard. „Nur Arbeitsordner“ erlaubt nur Bildschirmfotos; „Voller Zugriff“ fragt nicht, der Not-Aus geht immer.</li>
-                <li data-en="The preview is off until you enable it on the PC. Frames are only kept briefly in memory and are not stored as a recording.">Die Vorschau ist aus, bis du sie auf dem PC einschaltest. Bilder bleiben nur kurz im Speicher und werden nicht als Aufnahme abgelegt.</li>
-                <li data-en="You can disconnect the PC here at any time.">Du kannst den PC hier jederzeit trennen.</li>
-              </ul>
-            </div>
-          </div>
+          </article>
 
-          <div class="ab-panel" data-ab-panel="download" hidden>
-            <p class="ab-lead" data-en="Windows first. If a file is not ready yet, you’ll see “coming soon”.">Zuerst Windows. Wenn eine Datei noch nicht fertig ist, steht dort „bald verfügbar“.</p>
+          <article class="ab-card" id="ab-download" data-ab-panel="download">
+            <h2 data-en="Download">Download</h2>
+            <p class="ab-lead" data-en="Windows first. The installer is ready – Mac is available too.">Zuerst Windows. Der Installer ist fertig – Mac gibt es zusätzlich.</p>
             <div class="ab-downloads" id="ab-downloads"></div>
             <p class="ab-hint" data-en="Windows may warn (“Windows protected your PC” / SmartScreen). That’s normal for a new app. Click “More info”, check that it is ApeX, then “Run anyway”. After install, allow the firewall if asked.">Windows warnt oft („Windows hat den PC geschützt“ / SmartScreen). Das ist bei einer neuen App normal. Auf „Weitere Informationen“, prüfen dass es ApeX ist, dann „Trotzdem ausführen“. Nach der Installation die Firewall zulassen, falls Windows fragt.</p>
-          </div>
+          </article>
 
-          <div class="ab-panel" data-ab-panel="pair" hidden>
+          <article class="ab-card" id="ab-pair" data-ab-panel="pair">
+            <h2 data-en="Connect a PC">PC verbinden</h2>
             <div id="ab-pcs" class="ab-pcs"></div>
             <form id="ab-pair-form" class="ab-pair" novalidate>
               <label for="ab-code" data-en="6-digit code from the PC">6-stelliger Code vom PC</label>
               <input class="input" id="ab-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123 456" data-en-placeholder="123 456">
-              <button class="btn" type="submit" data-en="Connect">Verbinden</button>
-              <button class="btn ghost-btn" type="button" id="ab-scan" data-en="Scan QR code">QR-Code scannen</button>
+              <div class="ab-pair-actions">
+                <button class="btn" type="submit" data-en="Connect">Verbinden</button>
+                <button class="btn ghost-btn" type="button" id="ab-scan" data-en="Scan QR code">QR-Code scannen</button>
+              </div>
             </form>
             <p class="msg" id="ab-pair-msg" role="status"></p>
             <video id="ab-cam" class="ab-cam" playsinline hidden></video>
             <button class="btn ghost-btn" type="button" id="ab-cam-stop" hidden data-en="Stop camera">Kamera aus</button>
-          </div>
+          </article>
 
-          <div class="ab-panel" data-ab-panel="chat" hidden>
+          <article class="ab-card" id="ab-chat" data-ab-panel="chat">
+            <h2 data-en="Chat">Chat</h2>
             <div id="ab-chat-empty" class="ab-empty" data-en="Connect a PC first.">Verbinde zuerst einen PC.</div>
             <div id="ab-chat-box" hidden>
               <div class="ab-toolbar">
@@ -197,7 +201,16 @@
                 <button class="btn" type="submit" data-en="Send">Senden</button>
               </form>
             </div>
-          </div>
+          </article>
+
+          <article class="ab-card ab-safety" id="ab-safety" data-ab-panel="safety">
+            <h2 data-en="Safety">Sicherheit</h2>
+            <ul>
+              <li data-en="Ask before each action is the default. “Workspace only” allows screenshots only; “Full access” skips the ask, but the emergency stop always works.">„Vor jeder Aktion fragen“ ist der Standard. „Nur Arbeitsordner“ erlaubt nur Bildschirmfotos; „Voller Zugriff“ fragt nicht, der Not-Aus geht immer.</li>
+              <li data-en="The preview is off until you enable it on the PC. Frames are only kept briefly in memory and are not stored as a recording.">Die Vorschau ist aus, bis du sie auf dem PC einschaltest. Bilder bleiben nur kurz im Speicher und werden nicht als Aufnahme abgelegt.</li>
+              <li data-en="You can disconnect the PC here at any time.">Du kannst den PC hier jederzeit trennen.</li>
+            </ul>
+          </article>
         </div>
       </section>
       <section class="board konto" id="konto" hidden>

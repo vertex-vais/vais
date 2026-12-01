@@ -28,7 +28,7 @@ export function applyApexBotAccess(ok) {
 }
 
 export function showApexBot() {
-  openTab('info');
+  openTab('info', { scroll: false });
   refreshAll();
 }
 
@@ -56,14 +56,15 @@ export function initApexBot({ post, toast }) {
   });
 }
 
-function openTab(name) {
+const TAB_TARGETS = { info: 'ab-howto', download: 'ab-download', pair: 'ab-pair', chat: 'ab-chat' };
+
+function openTab(name, { scroll = true } = {}) {
   $$('.ab-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ab === name)));
-  $$('[data-ab-panel]').forEach((p) => { p.hidden = p.dataset.abPanel !== name; });
-  if (name === 'download') loadDownloads();
-  if (name === 'pair') loadPcs();
-  if (name === 'chat') loadChat();
+  if (scroll) {
+    document.getElementById(TAB_TARGETS[name] || 'ab-howto')
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   if (name === 'chat') startPreview();
-  else stopPreview();
 }
 
 async function refreshAll() {
@@ -85,12 +86,14 @@ async function loadDownloads() {
     const data = await apiGet('/api/desktop/downloads');
     const items = [
       { key: 'windows', title: 'Windows', hint: t('Empfohlen für deinen Test-PC. Installer (.exe).', 'Recommended for your test PC. Installer (.exe).') },
-      { key: 'mac', title: 'macOS', hint: t('Folgt, sobald der Build fertig ist.', 'Available once the build is ready.') },
+      { key: 'mac', title: 'macOS', hint: t('Apple-Chip (arm64). Installer (.dmg).', 'Apple silicon (arm64). Installer (.dmg).') },
     ];
     box.innerHTML = items.map(({ key, title, hint }) => {
       const d = data?.[key];
       if (d?.ok && d?.url) {
-        return `<a class="ab-dl" href="${esc(d.url)}" rel="noopener"><b>${esc(title)}</b><small>${esc(d.name || hint)}</small></a>`;
+        const win = key === 'windows';
+        const label = win ? t('Für Windows herunterladen', 'Download for Windows') : title;
+        return `<a class="ab-dl${win ? ' ab-dl-win' : ''}" href="${esc(d.url)}" rel="noopener"><b>${esc(label)}</b><small>${esc(d.name || hint)}</small></a>`;
       }
       return `<div class="ab-dl soon"><b>${esc(title)}</b><small>${t('bald verfügbar', 'coming soon')} · ${esc(hint)}</small></div>`;
     }).join('');
@@ -99,11 +102,33 @@ async function loadDownloads() {
   }
 }
 
+function setHeroStatus(devices) {
+  const el = $('#ab-hero-status');
+  if (!el) return;
+  const list = Array.isArray(devices) ? devices : [];
+  const online = list.filter((d) => d.online);
+  el.classList.toggle('online', online.length > 0);
+  if (!list.length) {
+    el.textContent = t('Noch kein PC verbunden.', 'No PC connected yet.');
+    return;
+  }
+  if (online.length === 1) {
+    el.textContent = t(`${online[0].name} ist online.`, `${online[0].name} is online.`);
+  } else if (online.length > 1) {
+    el.textContent = t(`${online.length} PCs online.`, `${online.length} PCs online.`);
+  } else if (list.length === 1) {
+    el.textContent = t(`${list[0].name} ist offline.`, `${list[0].name} is offline.`);
+  } else {
+    el.textContent = t('Verbundene PCs sind offline.', 'Connected PCs are offline.');
+  }
+}
+
 async function loadPcs() {
   const box = $('#ab-pcs');
   if (!box) return;
   try {
     const { devices } = await apiGet('/api/desktop/devices');
+    setHeroStatus(devices);
     if (!devices.length) {
       box.innerHTML = `<p class="ab-empty">${t('Noch kein PC verbunden. Installiere ApeX auf dem Computer, starte die App und gib den Code hier ein oder scanne den QR-Code.', 'No PC connected yet. Install ApeX on the computer, start the app, and enter the code here or scan the QR code.')}</p>`;
       return;
@@ -304,9 +329,8 @@ function startPoll() {
   stopPoll();
   pollTimer = setInterval(() => {
     if ($('#apexbot')?.hidden) return;
-    const tab = $('.ab-tab[aria-selected="true"]')?.dataset.ab;
-    if (tab === 'pair') loadPcs();
-    if (tab === 'chat') loadChat();
+    loadPcs();
+    loadChat();
   }, 2500);
   startPreview();
 }

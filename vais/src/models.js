@@ -31,6 +31,7 @@ const PROVIDER_LIST = {
   openrouter: { base: 'https://openrouter.ai/api/v1', label: 'OpenRouter', env: 'OPENROUTER_API_KEY' },
   gemini: { base: 'https://generativelanguage.googleapis.com/v1beta/openai', label: 'Google AI Studio', env: 'GEMINI_API_KEY' },
   groq: { base: 'https://api.groq.com/openai/v1', label: 'Groq', env: 'GROQ_API_KEY' },
+  openai: { base: 'https://api.openai.com/v1', label: 'OpenAI', env: 'OPENAI_API_KEY' },
   cerebras: { base: 'https://api.cerebras.ai/v1', label: 'Cerebras', env: 'CEREBRAS_API_KEY' },
   mistral: { base: 'https://api.mistral.ai/v1', label: 'Mistral', env: 'MISTRAL_API_KEY' },
   github: { base: 'https://models.github.ai/inference', label: 'GitHub Models', env: 'GITHUB_MODELS_TOKEN' },
@@ -499,6 +500,27 @@ const LISTERS = {
       .map((m) => makeModel('github', m.id, String(m.id).split('/').pop(), m.owned_by || 'GitHub'));
   },
 
+  async openai(p) {
+    const defaults = [
+      makeModel('openai', 'gpt-4o-mini', 'gpt-4o-mini', 'OpenAI', ['text', 'code', 'vision']),
+      makeModel('openai', 'gpt-4o', 'gpt-4o', 'OpenAI', ['text', 'code', 'vision']),
+    ];
+    if (!p.key) return defaults;
+    try {
+      const { data = [] } = await getJson(`${p.base}/models`, { Authorization: `Bearer ${p.key}` });
+      const list = data
+        .map((m) => m.id)
+        .filter((id) => typeof id === 'string' && /^(gpt-|o[1-9]|chatgpt)/i.test(id))
+        .filter((id) => !/(embed|whisper|tts|audio|transcribe|moderation|dall-e|davinci|babbage|realtime|image|search|instruct)/i.test(id))
+        .slice(0, 24)
+        .map((id) => makeModel('openai', id, id, 'OpenAI', /gpt-4o|gpt-4\.1|gpt-5|o[1-9]/i.test(id) ? ['text', 'code', 'vision'] : ['text', 'code']));
+      if (!list.some((m) => m.upstream === 'gpt-4o-mini')) list.unshift(defaults[0]);
+      return list.length ? list : defaults;
+    } catch {
+      return defaults;
+    }
+  },
+
   async groq(p) {
     const { data } = await getJson(`${p.base}/models`, { Authorization: `Bearer ${p.key}` });
     return data
@@ -526,18 +548,20 @@ const DEMO_MODELS = [
   { id: 'demo:quarz', provider: 'demo', upstream: 'quarz', name: 'quarz-image-demo', maker: 'ApeX Demo', icon: null, caps: ['image'] },
 ];
 
-const ORDER = { gemini: 0, groq: 1, cerebras: 2, mistral: 3, openrouter: 4, pollinations: 5, github: 6, custom: 7, nvidia: 8 };
+const ORDER = { gemini: 0, groq: 1, openai: 2, cerebras: 3, mistral: 4, openrouter: 5, pollinations: 6, github: 7, custom: 8, nvidia: 9 };
 const cache = {}; // provider → { at, list }
 
 export async function listModels() {
-  const sources = demoMode ? [] : Object.entries(PROVIDERS).map(([name, p]) => [name, p, () => LISTERS[name](p)]);
+  const sources = demoMode ? [] : Object.entries(PROVIDERS).map(([name, p]) => [name, p, (bound) => LISTERS[name](bound)]);
   if (!demoMode && IMAGES.enabled) sources.push(['pollinations', { ...IMAGES, key: 'free' }, listImageModels]);
   const lists = await Promise.all(sources.map(async ([name, p, lister]) => {
-    if (!p.key && !p.keys?.length) return [];
+    const ownKey = ownKeysFor(name)[0]?.key;
+    if (!p.key && !p.keys?.length && !ownKey) return [];
+    const bound = { ...p, key: p.key || ownKey };
     const c = cache[name];
     if (c?.list.length && Date.now() - c.at < 30 * 60 * 1000) return c.list;
     try {
-      const list = await lister();
+      const list = await lister(bound);
       if (list.length) cache[name] = { at: Date.now(), list };
     } catch (err) {
       console.error(`Modell-Liste von ${p.label} konnte nicht geladen werden:`, err.message);
@@ -551,11 +575,14 @@ export async function listModels() {
   const ownCustom = ownKeysFor('custom').filter((k) => k.baseUrl && k.model).map((k) => ({
     id: `ucustom:${k.id}`, provider: 'ucustom', upstream: String(k.id), name: k.model, maker: k.label || 'Custom', icon: null, caps: ['text', 'code'], own: true,
   }));
-  if (demoMode) return [...DEMO_MODELS, ...custom, ...ownCustom];
-  return lists.flat()
+  const ownOpenAi = ownKeysFor('openai').length ? (await LISTERS.openai({ ...PROVIDERS.openai, key: ownKeysFor('openai')[0].key })).map((m) => ({ ...m, own: true })) : [];
+  if (demoMode) return [...DEMO_MODELS, ...custom, ...ownCustom, ...ownOpenAi];
+  const listed = lists.flat()
+    .map((m) => (m.provider === 'openai' && ownKeysFor('openai').length ? { ...m, own: true } : m))
     .map((m) => ({ ...m, busy: isBusy(m.id) }))
-    .sort((a, b) => (ORDER[a.provider] ?? 9) - (ORDER[b.provider] ?? 9) || a.name.localeCompare(b.name))
-    .concat(custom, ownCustom);
+    .sort((a, b) => (ORDER[a.provider] ?? 9) - (ORDER[b.provider] ?? 9) || a.name.localeCompare(b.name));
+  const haveOai = new Set(listed.filter((m) => m.provider === 'openai').map((m) => m.id));
+  return listed.concat(custom, ownCustom, ownOpenAi.filter((m) => !haveOai.has(m.id)));
 }
 
 // ── Ausgelastete Modelle merken und überspringen ─────────────────
@@ -823,29 +850,31 @@ const M = {
   // Cloudflare Workers AI, schnell (Name steht bei eigenen Schlüsseln im Modellnamen, nicht in der ID)
   cfFast: /fp8-fast|@cf\/meta\/llama/,
   mistral: /^mistral:/,
+  oaiMini: /^openai:gpt-4o-mini$/,
+  oai: /^openai:/,
 };
 export const RANKING = {
   // Starke Allround-Antworten (Auto „Allgemein“, Experte, Notfall)
-  smart: [M.gptoss120, M.gemma31, M.inkling, M.inkling2, M.nemoUltra, M.qwen, M.orGemma, M.flash, M.gptoss20, M.mistral, M.orFree],
+  smart: [M.gptoss120, M.gemma31, M.inkling, M.inkling2, M.nemoUltra, M.qwen, M.orGemma, M.flash, M.gptoss20, M.mistral, M.oaiMini, M.oai, M.orFree],
   // Kurze Fragen: schnell zuerst
-  quick: [M.gptoss20, M.gemma26, M.flashLite, M.qwen, M.gptoss120, M.gemma31, M.inklingSmall, M.orFree],
-  code: [M.gptoss120, M.qwen, M.inkling, M.nemoUltra, M.gemma31, M.northCode, M.flash, M.gptoss20, /^mistral:.*(codestral|devstral)/, M.orFree],
-  math: [M.gptoss120, M.qwen, M.nemoUltra, M.inkling, M.gemma31, M.flash, M.gptoss20],
-  creative: [M.gemma31, M.inkling, M.gptoss120, M.nemoUltra, M.qwen, M.flash, M.orFree],
+  quick: [M.gptoss20, M.oaiMini, M.gemma26, M.flashLite, M.qwen, M.gptoss120, M.gemma31, M.inklingSmall, M.oai, M.orFree],
+  code: [M.gptoss120, M.qwen, M.inkling, M.nemoUltra, M.gemma31, M.northCode, M.flash, M.gptoss20, /^mistral:.*(codestral|devstral)/, M.oai, M.orFree],
+  math: [M.gptoss120, M.qwen, M.nemoUltra, M.inkling, M.gemma31, M.flash, M.gptoss20, M.oai],
+  creative: [M.gemma31, M.inkling, M.gptoss120, M.nemoUltra, M.qwen, M.flash, M.oai, M.orFree],
   // Modelle mit eingebauter Websuche (Groq browser_search); die eigene Suche steht in search.js
   web: [/^groq:(openai\/)?gpt-oss-120b#search$/, /^groq:(openai\/)?gpt-oss-20b#search$/, /#search$/],
-  vision: [M.gemma31, M.nemoVL, M.flash, M.orGemma, M.inkling, M.mistral, M.orFree],
+  vision: [M.gemma31, M.nemoVL, M.flash, M.oai, M.orGemma, M.inkling, M.mistral, M.orFree],
   // Titel, Vorschläge, Zusammenfassungen
-  helper: [M.gptoss20, M.gemma26, M.flashLite, M.gemma31, M.qwen, M.gptoss120, M.orFree],
+  helper: [M.gptoss20, M.oaiMini, M.gemma26, M.flashLite, M.gemma31, M.qwen, M.gptoss120, M.oai, M.orFree],
   // ApeX: Groq-120b zuerst, wenn es frei ist. Danach schnelle Modelle, langsame Denker (Kimi) ganz hinten.
-  agent: [M.gptoss120, M.gptoss20, M.qwen, M.flash, M.flashLite, M.cfFast, M.orFree, M.gemma31, M.orGemma, M.hydrogen, M.inkling, M.inkling2, M.nemoUltra, M.nvDeepseek, M.nvNemo, M.nvGlm, M.nemoVL, M.nvKimi],
+  agent: [M.gptoss120, M.gptoss20, M.qwen, M.flash, M.flashLite, M.cfFast, M.oaiMini, M.oai, M.orFree, M.gemma31, M.orGemma, M.hydrogen, M.inkling, M.inkling2, M.nemoUltra, M.nvDeepseek, M.nvNemo, M.nvGlm, M.nemoVL, M.nvKimi],
   // Ersatz und Smalltalk: schnell zuerst. Kimi ist kein Notfall für „Hallo“.
-  agentFast: [M.gptoss20, M.qwen, M.flashLite, M.flash, M.cfFast, M.orFree, M.gemma26, M.orGemma, M.inkling2, M.gptoss120],
-  agentBackup: [M.gptoss20, M.qwen, M.flashLite, M.flash, M.cfFast, M.orFree, M.gemma31, M.orGemma, M.inkling2, M.inkling, M.nemoVL, M.gptoss120, M.hydrogen, M.nvDeepseek, M.nvNemo, M.nvGlm, M.nemoUltra, M.nvKimi],
-  translate: [M.gptoss120, M.gemma31, M.qwen, M.inkling, M.gptoss20, M.flash, M.orFree],
+  agentFast: [M.gptoss20, M.oaiMini, M.qwen, M.flashLite, M.flash, M.cfFast, M.oai, M.orFree, M.gemma26, M.orGemma, M.inkling2, M.gptoss120],
+  agentBackup: [M.gptoss20, M.oaiMini, M.qwen, M.flashLite, M.flash, M.cfFast, M.oai, M.orFree, M.gemma31, M.orGemma, M.inkling2, M.inkling, M.nemoVL, M.gptoss120, M.hydrogen, M.nvDeepseek, M.nvNemo, M.nvGlm, M.nemoUltra, M.nvKimi],
+  translate: [M.gptoss120, M.gemma31, M.qwen, M.inkling, M.gptoss20, M.flash, M.oai, M.orFree],
   // Bilder (Pollinations): Flux zuerst, dann andere starke, kleine Modelle zuletzt
   image: [/^pollinations:.*flux/i, /^pollinations:.*(z-image|zimage)/i, /^pollinations:.*(gpt-?image|nano|seedream|qwen-image|kontext)/i, /^pollinations:(?!.*sana)/i, /^pollinations:/i],
-  builder: [M.gptoss120, M.qwen, M.inkling, M.nemoUltra, M.gemma31, M.flash, M.gptoss20, M.mistral],
+  builder: [M.gptoss120, M.qwen, M.inkling, M.nemoUltra, M.gemma31, M.flash, M.gptoss20, M.mistral, M.oai],
 };
 const OWN_FIRST = new Set(['smart', 'quick', 'code', 'math', 'creative', 'helper', 'agent', 'agentFast', 'agentBackup', 'translate', 'builder']);
 // Modelle für eine Aufgabe in der Reihenfolge der Rangliste (nur kostenlose; volle nur mit includeBusy)
@@ -854,11 +883,11 @@ export function rankModels(task, models, { cap = null, includeBusy = false, excl
   const seen = new Set(exclude);
   // Eigener Endpunkt des Nutzers zuerst (nur Text-Aufgaben). Geht er nicht, kommt die normale Rangliste.
   if (OWN_FIRST.has(task)) {
-    for (const m of models) {
-      if (m.provider !== 'ucustom' || seen.has(m.id) || (cap && !m.caps.includes(cap)) || (!includeBusy && m.busy)) continue;
-      seen.add(m.id);
-      out.push(m);
-    }
+    const ownModels = models.filter((m) => {
+      const own = m.provider === 'ucustom' || (m.own && m.provider === 'openai');
+      return own && !seen.has(m.id) && (!cap || m.caps.includes(cap)) && (includeBusy || !m.busy);
+    }).sort((a, b) => Number(b.upstream === 'gpt-4o-mini') - Number(a.upstream === 'gpt-4o-mini'));
+    for (const m of ownModels) { seen.add(m.id); out.push(m); }
   }
   for (const re of RANKING[task] ?? RANKING.smart) {
     const hits = models

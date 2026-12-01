@@ -20,6 +20,7 @@ import { t } from './i18n.js';
 export const CATALOG = {
   cursor: { label: 'Cursor', labelEn: 'Cursor', env: ['CURSOR_API_KEY'], test: { type: 'basic-get', url: 'https://api.cursor.com/v0/me' } },
   groq: { label: 'Groq', labelEn: 'Groq', env: ['GROQ_API_KEY'], test: { type: 'bearer-get', url: 'https://api.groq.com/openai/v1/models' } },
+  openai: { label: 'OpenAI', labelEn: 'OpenAI', env: ['OPENAI_API_KEY'], test: { type: 'bearer-get', url: 'https://api.openai.com/v1/models' } },
   openrouter: { label: 'OpenRouter', labelEn: 'OpenRouter', env: ['OPENROUTER_API_KEY'], test: { type: 'bearer-get', url: 'https://openrouter.ai/api/v1/key' } },
   gemini: { label: 'Google AI Studio (Gemini)', labelEn: 'Google AI Studio (Gemini)', env: ['GEMINI_API_KEY'], test: { type: 'gemini' } },
   cerebras: { label: 'Cerebras', labelEn: 'Cerebras', env: ['CEREBRAS_API_KEY'], test: { type: 'bearer-get', url: 'https://api.cerebras.ai/v1/models' } },
