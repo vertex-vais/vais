@@ -129,10 +129,11 @@ jobs:
         run: |
           set -euo pipefail
           tag="desktop-v$(node -p "require('./desktop/package.json').version")"
-          files=$(find artifacts -type f \( -name '*.exe' -o -name '*.dmg' \) | tr '\n' ' ')
-          if [ -z "${files// }" ]; then echo "Keine Installer gefunden"; exit 1; fi
+          mapfile -t files < <(find artifacts -type f \( -name '*.exe' -o -name '*.dmg' \) | sort)
+          if [ "${#files[@]}" -eq 0 ]; then echo "Keine Installer gefunden"; exit 1; fi
+          printf 'Lade hoch:\n'; printf ' - %s\n' "${files[@]}"
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" $files --clobber
+            gh release upload "$tag" "${files[@]}" --clobber
           else
-            gh release create "$tag" $files --title "ApeX Desktop $tag" --notes "Windows-Installer (unsigniert). macOS folgt, sobald der Build da ist. SmartScreen: Weitere Informationen → Trotzdem ausführen."
+            gh release create "$tag" "${files[@]}" --title "ApeX Desktop $tag" --notes "Windows-Installer (unsigniert). macOS-Build liegt bei, wenn vorhanden. SmartScreen: Weitere Informationen → Trotzdem ausführen."
           fi
