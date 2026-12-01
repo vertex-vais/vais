@@ -23,7 +23,7 @@ Falls Windows die Datei in Quarantäne schiebt: in den Einstellungen unter „Vi
 
 ## Linux (kurz)
 
-1. AppImage: `chmod +x ApeX-0.2.0-linux.AppImage` und dann die Datei starten. `.deb`: `sudo dpkg -i ApeX-0.2.0-linux.deb` (bei fehlenden Paketen `sudo apt-get install -f`).
+1. AppImage: `chmod +x ApeX-0.2.1-linux.AppImage` und dann die Datei starten. `.deb`: `sudo dpkg -i ApeX-0.2.1-linux.deb` (bei fehlenden Paketen `sudo apt-get install -f`).
 2. Danach derselbe Ablauf wie unten: Erklärung, Code/QR, in ApeX koppeln, Chat, Not-Aus, optional Vorschau.
 3. Not-Aus: rote Taste, `Esc` während der Steuerung, oder `Strg+Umschalt+Esc`.
 

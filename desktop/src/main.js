@@ -23,6 +23,12 @@ if (SMOKE || process.env.ELECTRON_DISABLE_SANDBOX === '1') {
 }
 if (SMOKE && process.env.APEX_SMOKE_OUT) app.setPath('userData', process.env.APEX_SMOKE_OUT);
 
+// Im Release: keine DevTools, kein Standard-Menü mit „Entwicklertools“.
+const allowDevtools = SMOKE && !app.isPackaged;
+function webPrefs(extra = {}) {
+  return { contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: allowDevtools, ...extra };
+}
+
 let dock = null;
 let chat = null;
 let pill = null;
@@ -40,7 +46,7 @@ let state = {
 let actionAbort = null;
 let pairAbort = null;
 
-const secure = { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: PRELOAD };
+const secure = { ...webPrefs(), preload: PRELOAD };
 function publicState() {
   const s = settings.load();
   return { ...state, askEachAction: settings.permissionOf(s) === 'ask', permission: settings.permissionOf(s), previewEnabled: !!s.previewEnabled };
@@ -74,7 +80,7 @@ function createChat() {
     width: 400, height: 620, x: workArea.x + workArea.width - 420, y: workArea.y + workArea.height - 640,
     show: false, frame: false, resizable: true, skipTaskbar: true, alwaysOnTop: true, roundedCorners: true,
     backgroundColor: '#000000', title: 'ApeX',
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'persist:apex' },
+    webPreferences: webPrefs({ partition: 'persist:apex' }),
   });
   chat.setAlwaysOnTop(true, 'floating');
   chat.loadURL(`${s.server}/#apex-bot`);
@@ -114,7 +120,7 @@ function showCursorAt(x, y) {
   if (!cursorWin || cursorWin.isDestroyed()) {
     cursorWin = new BrowserWindow({
       width: 28, height: 28, ...pos, frame: false, transparent: true, resizable: false, movable: false,
-      focusable: false, skipTaskbar: true, hasShadow: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+      focusable: false, skipTaskbar: true, hasShadow: false, webPreferences: webPrefs(),
     });
     cursorWin.setAlwaysOnTop(true, 'screen-saver');
     cursorWin.setIgnoreMouseEvents(true, { forward: true });
@@ -141,7 +147,7 @@ async function showOverlays(on) {
       x: b.x, y: b.y, width: b.width, height: b.height,
       frame: false, transparent: true, resizable: false, movable: false, focusable: false,
       skipTaskbar: true, hasShadow: false, fullscreenable: false, enableLargerThanScreen: true,
-      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+      webPreferences: webPrefs(),
     });
     o.setAlwaysOnTop(true, 'screen-saver');
     o.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -399,7 +405,24 @@ if (SMOKE) {
   app.commandLine.appendSwitch('disable-gpu');
 }
 
+
+app.on('web-contents-created', (_e, wc) => {
+  if (allowDevtools) return;
+  wc.on('devtools-opened', () => { try { wc.closeDevTools(); } catch { /* zu */ } });
+  wc.on('before-input-event', (event, input) => {
+    const k = String(input.key || '').toLowerCase();
+    if (k === 'f12') event.preventDefault();
+    if (input.control && input.shift && (k === 'i' || k === 'j' || k === 'c')) event.preventDefault();
+    if (input.meta && input.alt && k === 'i') event.preventDefault();
+  });
+});
+
 app.whenReady().then(async () => {
+  if (!allowDevtools) {
+    Menu.setApplicationMenu(process.platform === 'darwin'
+      ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }])
+      : null);
+  }
   if (process.platform === 'darwin') app.dock?.hide();
   state.permission = settings.permissionOf();
   state.previewEnabled = !!settings.load().previewEnabled;

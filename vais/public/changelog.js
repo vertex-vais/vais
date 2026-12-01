@@ -3,6 +3,12 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 26, date: '2026-12-01',
+    items: [
+      ['🔒', t('ApeX Bot gehärtet', 'ApeX Bot hardened'), t('Die Desktop-App prüft ihre eigene Datei, lässt keine versteckten Entwickler-Werkzeuge zu und bekommt pro Computer einen eigenen, widerrufbaren Schlüssel. Download: Version 0.2.1.', 'The desktop app verifies its own files, blocks hidden developer tools, and each computer gets its own revocable key. Download: version 0.2.1.')],
+    ],
+  },
+  {
     id: 25, date: '2026-12-01',
     items: [
       ['💻', t('ApeX Bot auch für Linux', 'ApeX Bot for Linux too'), t('ApeX gibt es jetzt als AppImage und .deb für Linux – neben dem Windows-Installer (empfohlen) und Mac. Auf der ApeX-Bot-Seite liegen alle Downloads bereit.', 'ApeX is now available as an AppImage and .deb for Linux – alongside the Windows installer (recommended) and Mac. All downloads are on the ApeX Bot page.')],

@@ -194,16 +194,16 @@ export function resolveApproval(id, decision) {
 }
 
 // Downloads: öffentliche GitHub-Releases, 5 Minuten merken.
-// Wenn die API von Render aus nicht antwortet, die bekannte desktop-v0.2.0-Version zeigen.
+// Wenn die API von Render aus nicht antwortet, die bekannte desktop-v0.2.1-Version zeigen.
 const GH_RELEASES = 'https://api.github.com/repos/vertex-vais/vais/releases';
 const RELEASE_PAGE = 'https://github.com/vertex-vais/vais/releases';
-const FALLBACK_RELEASE = 'desktop-v0.2.0';
+const FALLBACK_RELEASE = 'desktop-v0.2.1';
 const assetUrl = (name) => `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/${name}`;
 const FALLBACK_DOWNLOADS = {
-  windows: { ok: true, url: assetUrl('ApeX-Setup-0.2.0.exe'), name: 'ApeX-Setup-0.2.0.exe', version: FALLBACK_RELEASE },
-  mac: { ok: true, url: assetUrl('ApeX-0.2.0-arm64.dmg'), name: 'ApeX-0.2.0-arm64.dmg', version: FALLBACK_RELEASE },
-  linux: { ok: true, url: assetUrl('ApeX-0.2.0-linux.AppImage'), name: 'ApeX-0.2.0-linux.AppImage', version: FALLBACK_RELEASE },
-  linuxDeb: { ok: true, url: assetUrl('ApeX-0.2.0-linux.deb'), name: 'ApeX-0.2.0-linux.deb', version: FALLBACK_RELEASE },
+  windows: { ok: true, url: assetUrl('ApeX-Setup-0.2.1.exe'), name: 'ApeX-Setup-0.2.1.exe', version: FALLBACK_RELEASE },
+  mac: { ok: true, url: 'https://github.com/vertex-vais/vais/releases/download/desktop-v0.1.0/ApeX-0.1.0-arm64.dmg', name: 'ApeX-0.1.0-arm64.dmg', version: 'desktop-v0.1.0' },
+  linux: { ok: true, url: assetUrl('ApeX-0.2.1-linux.AppImage'), name: 'ApeX-0.2.1-linux.AppImage', version: FALLBACK_RELEASE },
+  linuxDeb: { ok: true, url: assetUrl('ApeX-0.2.1-linux.deb'), name: 'ApeX-0.2.1-linux.deb', version: FALLBACK_RELEASE },
   source: RELEASE_PAGE,
 };
 const cloneFallback = () => ({

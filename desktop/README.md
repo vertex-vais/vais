@@ -13,10 +13,10 @@ Begleiter-App für deinen PC, im ApeX-Stil:
 - [Node.js 22 LTS](https://nodejs.org/de) (oder neuer)
 - Git (oder den Ordner als ZIP von GitHub laden)
 
-Fertige Installer liegen im [GitHub-Release](https://github.com/vertex-vais/vais/releases/tag/desktop-v0.2.0) und auf der Seite **ApeX Bot → Download**.
+Fertige Installer liegen im [GitHub-Release](https://github.com/vertex-vais/vais/releases/tag/desktop-v0.2.1) und auf der Seite **ApeX Bot → Download**.
 
 ## Windows (Priorität)
-Installer: `ApeX-Setup-0.2.0.exe`. SmartScreen ist normal (unsigniert): **Weitere Informationen** → prüfen, dass es ApeX ist → **Trotzdem ausführen**. Firewall zulassen.
+Installer: `ApeX-Setup-0.2.1.exe`. SmartScreen ist normal (unsigniert): **Weitere Informationen** → prüfen, dass es ApeX ist → **Trotzdem ausführen**. Firewall zulassen.
 
 Zum Entwickeln:
 ```powershell
@@ -27,14 +27,14 @@ npm start
 Installer bauen: `npm run dist:win`.
 
 ## Linux
-- **AppImage** (`ApeX-0.2.0-linux.AppImage`): Datei ausführbar machen und starten:
+- **AppImage** (`ApeX-0.2.1-linux.AppImage`): Datei ausführbar machen und starten:
   ```bash
-  chmod +x ApeX-0.2.0-linux.AppImage
-  ./ApeX-0.2.0-linux.AppImage
+  chmod +x ApeX-0.2.1-linux.AppImage
+  ./ApeX-0.2.1-linux.AppImage
   ```
-- **.deb** (`ApeX-0.2.0-linux.deb`) für Debian/Ubuntu:
+- **.deb** (`ApeX-0.2.1-linux.deb`) für Debian/Ubuntu:
   ```bash
-  sudo dpkg -i ApeX-0.2.0-linux.deb
+  sudo dpkg -i ApeX-0.2.1-linux.deb
   ```
   Falls Abhängigkeiten fehlen: `sudo apt-get install -f`.
 
@@ -47,7 +47,7 @@ npm start
 Installer bauen: `npm run dist:linux`.
 
 ## Mac
-Installer: `ApeX-0.2.0-arm64.dmg`. Ohne Apple-Developer-Konto unsigniert: beim ersten Öffnen Rechtsklick → **Öffnen**.
+Installer: `ApeX-0.2.1-arm64.dmg`. Ohne Apple-Developer-Konto unsigniert: beim ersten Öffnen Rechtsklick → **Öffnen**.
 
 **Systemeinstellungen → Datenschutz & Sicherheit**:
 - *Bildschirmaufnahme* erlauben (für Bildschirmfotos und die Vorschau),
