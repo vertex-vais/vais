@@ -187,11 +187,10 @@ jobs:
           mapfile -t files < <(find artifacts -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) | sort)
           if [ "${#files[@]}" -eq 0 ]; then echo "Keine Installer gefunden"; exit 1; fi
           printf 'Lade hoch:\n'; printf ' - %s\n' "${files[@]}"
-          notes="ApeX Desktop ${tag}
-
-- Windows: Installer (.exe), höchste Priorität. Unsigniert – bei SmartScreen „Weitere Informationen“ → „Trotzdem ausführen“.
-- Linux: AppImage und .deb (x64). AppImage: Datei ausführbar machen (chmod +x) und starten.
-- macOS: DMG, wenn der Build durchgelaufen ist (unsigniert: Rechtsklick → Öffnen)."
+          notes=$(printf '%s\n' "ApeX Desktop ${tag}" "" \
+            "- Windows: Installer (.exe), höchste Priorität. Unsigniert – bei SmartScreen „Weitere Informationen“ → „Trotzdem ausführen“." \
+            "- Linux: AppImage und .deb (x64). AppImage: Datei ausführbar machen (chmod +x) und starten." \
+            "- macOS: DMG, wenn der Build durchgelaufen ist (unsigniert: Rechtsklick → Öffnen).")
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --clobber
           else
