@@ -1,6 +1,6 @@
 {
   "name": "apex-desktop",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "ApeX Desktop – Begleiter-App für Windows, Linux und Mac",
   "author": "ApeX",
@@ -16,9 +16,10 @@
     "lint": "eslint . && node scripts/check.js",
     "test": "node --test test/*.test.js",
     "smoke": "node scripts/smoke.mjs",
-    "dist:win": "electron-builder --win nsis --publish never",
-    "dist:mac": "electron-builder --mac dmg --publish never",
-    "dist:linux": "electron-builder --linux AppImage deb --publish never"
+    "dist:win": "node scripts/minify-app.mjs && electron-builder --config electron-builder.config.cjs --win nsis --publish never",
+    "dist:mac": "node scripts/minify-app.mjs && electron-builder --config electron-builder.config.cjs --mac dmg --publish never",
+    "dist:linux": "node scripts/minify-app.mjs && electron-builder --config electron-builder.config.cjs --linux AppImage deb --publish never",
+    "minify": "node scripts/minify-app.mjs"
   },
   "dependencies": {
     "@nut-tree-fork/nut-js": "^4.2.6"
@@ -29,6 +30,7 @@
     "electron-builder": "^26.0.12",
     "eslint": "^9.17.0",
     "globals": "^15.14.0",
+    "terser": "^5.51.4",
     "ws": "^8.23.1"
   },
   "build": {
@@ -76,6 +78,15 @@
     },
     "deb": {
       "packageName": "apex"
+    },
+    "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "enableCookieEncryption": true
     }
   }
 }

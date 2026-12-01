@@ -121,3 +121,32 @@ test('Kopplung: Code → bestätigen → Schlüssel einmal → widerrufen', asyn
   assert.equal((await pc.json('/api/desktop/whoami', undefined, auth)).status, 401);
   assert.deepEqual((await user.json('/api/desktop/devices')).data.devices, []);
 });
+
+test('Zustand, Vorschau, Chat, Warteschlange und Freigaben bleiben am eigenen Konto', async () => {
+  const srv = await startServer({ DESKTOP_PAIRING: '1' });
+  const pc = client(srv.BASE);
+  const owner = await signUp(srv, 'admin@example.com');
+  const start = await pc.json('/api/desktop/pair/start', { name: 'Nur-mein-PC' }, { origin: false });
+  assert.equal((await owner.json('/api/desktop/pair/confirm', { code: start.data.code })).status, 200);
+  const got = await pc.json('/api/desktop/pair/poll', { pairId: start.data.pairId, pollSecret: start.data.pollSecret }, { origin: false });
+  assert.equal(got.status, 200);
+  const deviceId = (await owner.json('/api/desktop/devices')).data.devices[0].id;
+
+  const other = await signUp(srv, 'other@example.com');
+  const users = (await owner.json('/api/admin/users')).data.users;
+  const otherId = users.find((u) => u.email === 'other@example.com').id;
+  assert.equal((await owner.json('/api/admin/plan', { userId: otherId, plan: 'plus' })).status, 200);
+
+  assert.equal((await other.json('/api/desktop/devices')).data.devices.length, 0);
+  assert.equal((await other.json(`/api/desktop/state?deviceId=${deviceId}`)).status, 404);
+  assert.equal((await other.json(`/api/desktop/preview?deviceId=${deviceId}`)).status, 404);
+  assert.equal((await other.json('/api/desktop/messages', { deviceId, text: 'Hallo vom falschen Konto' })).status, 404);
+  assert.equal((await other.json('/api/desktop/queue', { deviceId, action: 'pause' })).status, 404);
+  assert.equal((await other.json('/api/desktop/approvals', { deviceId, id: 1, decision: 'allow' })).status, 404);
+
+  const auth = { headers: { Authorization: `Bearer ${got.data.token}` } };
+  const me = await pc.json('/api/desktop/whoami', undefined, auth);
+  assert.equal(me.status, 200);
+  assert.equal(me.data.user, 'admin@example.com');
+  assert.equal((await pc.json('/api/desktop/whoami', undefined, { headers: { Authorization: 'Bearer apxd_thisisnotarealtokenvalue0001' } })).status, 401);
+});
