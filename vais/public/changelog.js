@@ -3,6 +3,13 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 24, date: '2026-12-01',
+    items: [
+      ['🔑', t('Nur API oder Speicher', 'API only or cache'), t('Wenn du einen eigenen API-Key hast, kannst du wählen: „Nur API“ (Standard – gespeicherte Antworten werden nicht verwendet) oder „API + gespeicherte Antworten“. Allgemeine, gute Antworten werden trotzdem gespeichert, damit ApeX dazulernt.', 'If you have your own API key, you can choose “API only” (default – saved answers are not used) or “API + saved answers”. General, good answers are still saved so ApeX can keep learning.')],
+      ['🛡️', t('Daten zum Training', 'Data for training'), t('In den Einstellungen kannst du „Daten zum Training nutzen“ ausschalten. Dann wird von dir nichts mehr im gemeinsamen Antwort-Speicher abgelegt.', 'In Settings you can turn off “Use data for training”. Then nothing from you is stored in the shared answer cache.')],
+    ],
+  },
+  {
     id: 23, date: '2026-12-01',
     items: [
       ['💻', t('ApeX Bot übersichtlicher', 'ApeX Bot clearer'), t('Die ApeX-Bot-Seite ist jetzt in Karten aufgeteilt (Download, PC verbinden, Chat, Sicherheit) – und die Reiter sind deutlich besser lesbar.', 'The ApeX Bot page is now split into cards (Download, Connect PC, Chat, Safety) – and the tabs are much easier to read.')],

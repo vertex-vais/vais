@@ -9,10 +9,11 @@ export const MAX_MEMORIES = 60;
 const MAX_MEMORY_CHARS = 240;
 
 export async function personalFor(userId) {
-  const u = await get('SELECT instructions, memory_off, plan_off FROM users WHERE id = ?', userId);
+  const u = await get('SELECT instructions, memory_off, plan_off, train_off FROM users WHERE id = ?', userId);
   const memoryOn = !u?.memory_off;
+  const trainOn = Number(u?.train_off) !== 1;
   const memories = memoryOn ? await all('SELECT id, text FROM memories WHERE user_id = ? ORDER BY id', userId) : [];
-  return { instructions: String(u?.instructions ?? '').trim(), memoryOn, planFirst: !u?.plan_off, memories: memories.map((m) => ({ id: Number(m.id), text: m.text })) };
+  return { instructions: String(u?.instructions ?? '').trim(), memoryOn, planFirst: !u?.plan_off, trainOn, memories: memories.map((m) => ({ id: Number(m.id), text: m.text })) };
 }
 
 // force: auch wenn das Gedächtnis in den Einstellungen aus ist (Agentenchats, Beta)
@@ -45,8 +46,9 @@ profile.get('/', wrap(async (req, res) => {
 }));
 
 profile.post('/', wrap(async (req, res) => {
-  const { instructions, memoryOn, planFirst } = req.body ?? {};
+  const { instructions, memoryOn, planFirst, trainOn } = req.body ?? {};
   if (planFirst !== undefined) await run('UPDATE users SET plan_off = ? WHERE id = ?', planFirst ? null : 1, req.user.id);
+  if (trainOn !== undefined) await run('UPDATE users SET train_off = ? WHERE id = ?', trainOn ? null : 1, req.user.id);
   if (instructions !== undefined) {
     const text = String(instructions ?? '').trim();
     if (text.length > MAX_INSTRUCTIONS) throw new HttpError(400, t(`Höchstens ${MAX_INSTRUCTIONS} Zeichen.`, `At most ${MAX_INSTRUCTIONS} characters.`));

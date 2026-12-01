@@ -650,10 +650,17 @@
           <p class="set-hint" data-en="Use your own free key (e.g. from Groq or Google AI Studio). ApeX then uses your key first for your requests – answers over your own key cost no credits. If your key is full, ApeX’s keys step in.">Nutze deinen eigenen kostenlosen Key (z. B. von Groq oder Google AI Studio). ApeX nimmt für deine Anfragen dann zuerst deinen Key – Antworten über deinen eigenen Key kosten keine Credits. Ist dein Key voll, springen die Keys von ApeX ein.</p>
           <p class="ok-count" id="set-ownkeys-count" hidden></p>
           <p class="ok-supporter" id="set-ownkeys-supporter" hidden><span>💙 Unterstützer</span><small data-en="Thank you! You share a key with everyone and help keep ApeX free.">Danke! Du teilst einen Key mit allen und hilfst, dass ApeX kostenlos bleibt.</small></p>
-          <label class="set-switch" id="set-ownkey-direct-row" hidden>
-            <span><b data-en="Always directly via my API">Immer direkt über meine API</b><small data-en="On: every answer comes fresh from your own API – no saved answers are used and your answers are never saved for others. Off (default): frequent questions may come instantly from the answer cache.">An: Jede Antwort kommt frisch über deine eigene API – es werden keine gespeicherten Antworten genutzt und deine Antworten nie für andere gespeichert. Aus (Standard): Häufige Fragen können sofort aus dem Antwort-Speicher kommen.</small></span>
-            <input type="checkbox" id="set-ownkey-direct" role="switch">
-          </label>
+          <fieldset class="set-api-mode" id="set-ownkey-direct-row" hidden>
+            <legend data-en="When you have your own API key">Wenn du einen eigenen API-Key hast</legend>
+            <label class="set-choice">
+              <input type="radio" name="set-api-mode" value="direct" checked>
+              <span><b data-en="API only">Nur API</b><small data-en="Answers come via your key. Saved answers from the shared cache are not used. General, non-personal questions with good answers are still saved so ApeX can keep learning – unless you turn that off below.">Antworten kommen über deinen Key. Gespeicherte Antworten aus dem gemeinsamen Speicher werden nicht verwendet. Allgemeine, nicht-persönliche Fragen mit guten Antworten werden trotzdem gespeichert, damit ApeX dazulernt – außer du stellst das unten aus.</small></span>
+            </label>
+            <label class="set-choice">
+              <input type="radio" name="set-api-mode" value="cache">
+              <span><b data-en="API + saved answers">API + gespeicherte Antworten</b><small data-en="ApeX may also use the shared answer cache when there is already a matching general answer.">ApeX darf auch den gemeinsamen Antwort-Speicher nutzen, wenn es schon eine passende allgemeine Antwort gibt.</small></span>
+            </label>
+          </fieldset>
           <ul class="mem-list ok-list" id="set-ownkeys"></ul>
           <form id="set-ownkey-form" class="set-form" novalidate>
             <label class="set-row"><span data-en="Provider">Anbieter</span><select class="input set-select" id="set-ownkey-provider"></select></label>
@@ -712,6 +719,10 @@
 
         <section class="set-group">
           <h3 data-en="Data">Daten</h3>
+          <label class="set-switch">
+            <span><b data-en="Use data for training">Daten zum Training nutzen</b><small data-en="On (default): general questions without personal context and good answers may be stored in the shared cache so ApeX can keep learning. Off: nothing from you is stored there, in any mode.">An (Standard): Allgemeine Fragen ohne persönlichen Bezug und gute Antworten können im gemeinsamen Speicher landen, damit ApeX dazulernt. Aus: Von dir wird dort nichts gespeichert – in keinem Modus.</small></span>
+            <input type="checkbox" id="set-train-on" role="switch" checked>
+          </label>
           <a class="btn ghost-btn set-export" id="set-export" href="/api/chat/export" download data-en="Download all my data">Alle meine Daten herunterladen</a>
           <p class="set-hint" data-en="A file with your account, chats, memory and reminders (JSON).">Eine Datei mit deinem Konto, allen Chats, dem Gedächtnis und deinen Erinnerungen (JSON).</p>
           <button type="button" class="btn ghost-btn" id="set-clear" data-en="Delete all chats">Alle Chats löschen</button>

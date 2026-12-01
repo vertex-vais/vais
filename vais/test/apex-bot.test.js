@@ -183,3 +183,43 @@ test('planOf und canUseApexBot (ohne Server)', async () => {
   assert.equal(canUseApexBot({ plan: 'free' }), false);
   process.env.ADMIN_EMAILS = prev;
 });
+
+test('Admin kann Abos geben und wegnehmen, auch mit Enddatum', async () => {
+  const srv = await startServer();
+  const admin = await signUp(srv, 'admin@example.com');
+  const user = await signUp(srv, 'abo@example.com');
+  const list = await admin.json('/api/admin/users');
+  const row = list.data.users.find((u) => u.email === 'abo@example.com');
+  assert.ok(row);
+  const until = '2099-01-15';
+  const set = await admin.json('/api/admin/plan', { userId: row.id, plan: 'pro', until });
+  assert.equal(set.status, 200);
+  assert.equal(set.data.plan, 'pro');
+  assert.ok(set.data.planUntil);
+  const listed = (await admin.json('/api/admin/users')).data.users.find((u) => u.id === row.id);
+  assert.equal(listed.plan, 'pro');
+  assert.equal(listed.grantedPlan, 'pro');
+  assert.equal(new Date(listed.planUntil).toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' }), until);
+  const me = await user.json('/api/auth/me');
+  assert.equal(me.data.user.plan, 'pro');
+  assert.equal(me.data.user.apexBot, true);
+
+  const expired = await admin.json('/api/admin/plan', { userId: row.id, plan: 'plus', until: Date.now() - 1000 });
+  assert.equal(expired.status, 200);
+  const after = (await admin.json('/api/admin/users')).data.users.find((u) => u.id === row.id);
+  assert.equal(after.plan, 'free');
+  assert.equal(after.grantedPlan, 'plus');
+  assert.equal(after.planExpired, true);
+  const me2 = await user.json('/api/auth/me');
+  assert.equal(me2.data.user.plan, 'free');
+  assert.equal(me2.data.user.apexBot, undefined);
+
+  const gone = await admin.json('/api/admin/plan', { userId: row.id, plan: 'free' });
+  assert.equal(gone.status, 200);
+  const final = (await admin.json('/api/admin/users')).data.users.find((u) => u.id === row.id);
+  assert.equal(final.plan, 'free');
+  assert.equal(final.planUntil, null);
+
+  const bad = await admin.json('/api/admin/plan', { userId: row.id, plan: 'ultra', until: 'nicht-datum' });
+  assert.equal(bad.status, 400);
+});

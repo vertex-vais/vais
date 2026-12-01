@@ -271,3 +271,28 @@ textarea.adm-input { resize: vertical; min-height: 80px; line-height: 1.45; }
 .adm-fb-notes li { padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; display: grid; gap: 4px; }
 .adm-fb-notes li p { margin: 0; font-size: 14px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .adm-fb-notes li small { color: var(--muted); font-size: 12px; }
+
+.adm-abo {
+  display: grid;
+  gap: .45rem;
+  margin-top: .15rem;
+  padding: .7rem .8rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.adm-abo-now { display: flex; align-items: baseline; gap: .5rem; font-size: 13px; color: var(--text); }
+.adm-abo-now b { font-weight: 700; }
+.adm-abo-edit { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+.adm-abo-edit select,
+.adm-abo-edit input[type="date"] {
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  padding: .35rem .5rem;
+  min-height: 2rem;
+}
+.adm-abo-edit input[type="date"] { min-width: 9.5rem; }

@@ -131,7 +131,7 @@ export async function currentUser(req) {
   if (!token) return null;
   const hash = sha256(token);
   const row = await get(`
-    SELECT u.id, u.email, u.created_at, u.role, u.test_mode, u.plan, s.last_seen FROM sessions s
+    SELECT u.id, u.email, u.created_at, u.role, u.test_mode, u.plan, u.plan_until, u.train_off, s.last_seen FROM sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ? AND (u.blocked IS NULL OR u.blocked = 0)
   `, hash, Date.now());
@@ -444,7 +444,7 @@ auth.get('/me', wrap(async (req, res) => {
   if (!user) return res.status(401).json({ error: t('Nicht angemeldet.', 'Not signed in.') });
   const flags = await get('SELECT welcomed, tour_seen FROM users WHERE id = ?', user.id);
   const welcomed = flags?.welcomed;
-  res.json({ user: { email: user.email, admin: isAdmin(user) || undefined, mod: isMod(user) || undefined, testMode: isStaff(user) ? inTestMode(user) : undefined, unlimited: isUnlimited(user) || undefined, welcome: !welcomed || undefined, tour: !flags?.tour_seen || undefined, uploads: UPLOADS_ENABLED || undefined, plan: planOf(user), apexBot: canUseApexBot(user) || undefined } });
+  res.json({ user: { email: user.email, admin: isAdmin(user) || undefined, mod: isMod(user) || undefined, testMode: isStaff(user) ? inTestMode(user) : undefined, unlimited: isUnlimited(user) || undefined, welcome: !welcomed || undefined, tour: !flags?.tour_seen || undefined, uploads: UPLOADS_ENABLED || undefined, plan: planOf(user), planUntil: user.plan_until ? Number(user.plan_until) : undefined, apexBot: canUseApexBot(user) || undefined } });
 }));
 // Willkommens-Paket gesehen → nie wieder zeigen (auf keinem Gerät)
 auth.post('/welcomed', wrap(async (req, res) => {
