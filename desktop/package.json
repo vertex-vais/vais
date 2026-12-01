@@ -2,7 +2,7 @@
   "name": "apex-desktop",
   "version": "0.1.0",
   "private": true,
-  "description": "ApeX Desktop – Begleiter-App für Windows und Mac (Prototyp)",
+  "description": "ApeX Desktop – Begleiter-App für Windows und Mac",
   "main": "src/main.js",
   "type": "commonjs",
   "engines": {
@@ -12,6 +12,7 @@
     "start": "electron .",
     "lint": "eslint . && node scripts/check.js",
     "test": "node --test test/*.test.js",
+    "smoke": "node scripts/smoke.mjs",
     "dist:win": "electron-builder --win nsis",
     "dist:mac": "electron-builder --mac dmg"
   },
@@ -23,13 +24,24 @@
     "electron": "^39.2.0",
     "electron-builder": "^26.0.12",
     "eslint": "^9.17.0",
-    "globals": "^15.14.0"
+    "globals": "^15.14.0",
+    "ws": "^8.23.1"
   },
   "build": {
     "appId": "app.apex.desktop",
     "productName": "ApeX",
-    "files": ["src/**", "renderer/**", "assets/**", "package.json"],
-    "mac": { "category": "public.app-category.productivity", "icon": "assets/apex.png" },
-    "win": { "icon": "assets/apex.png" }
+    "files": [
+      "src/**",
+      "renderer/**",
+      "assets/**",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.productivity",
+      "icon": "assets/apex.png"
+    },
+    "win": {
+      "icon": "assets/apex.png"
+    }
   }
 }

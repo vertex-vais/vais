@@ -18,6 +18,7 @@ import { all, get, run } from './db.js';
 import { t } from './i18n.js';
 import { encryptSecret, decryptSecret, maskKey, testPlainKey } from './providerKeys.js';
 import { isUnlimited } from './config.js';
+import { planOf as planOfUser, KEY_LIMITS as PLAN_KEY_LIMITS } from './plans.js';
 
 export const USER_PROVIDERS = {
   groq: { label: 'Groq', hint: 'console.groq.com/keys' },
@@ -31,9 +32,9 @@ export const USER_PROVIDERS = {
 };
 // Wie viele eigene Schlüssel pro Plan (ohne Cursor). Premium ist noch eine Demo → alle haben „free“.
 // Admins im Testmodus: ohne Plan-Grenze (nur die technische Obergrenze MAX_KEYS_PER_USER).
-export const KEY_LIMITS = { free: 2, plus: 5, pro: 10, ultra: 20 };
+export const KEY_LIMITS = PLAN_KEY_LIMITS;
 export const MAX_KEYS_PER_USER = 25;
-export const planOf = () => 'free';
+export const planOf = (user) => planOfUser(user);
 export function keyLimitFor(user, unlimited = false) {
   if (unlimited) return MAX_KEYS_PER_USER;
   return KEY_LIMITS[planOf(user)] ?? KEY_LIMITS.free;
@@ -59,6 +60,7 @@ await run(`CREATE TABLE IF NOT EXISTS user_api_keys (
   created_at INTEGER NOT NULL
 )`);
 await run('CREATE INDEX IF NOT EXISTS user_api_keys_user ON user_api_keys (user_id)');
+try { await run('ALTER TABLE user_api_keys ADD COLUMN use_for TEXT'); } catch { /* gibt es schon */ }
 // Öffentlich gespendete Schlüssel (Pool für alle) und ihr Verbrauch für andere
 for (const col of ['visibility TEXT', 'consent_at INTEGER', 'pool_requests INTEGER NOT NULL DEFAULT 0', 'pool_day TEXT', 'pool_day_count INTEGER NOT NULL DEFAULT 0', 'pool_notice TEXT']) {
   try { await run(`ALTER TABLE user_api_keys ADD COLUMN ${col}`); } catch { /* gibt es schon */ }
@@ -328,6 +330,7 @@ function rowForUser(r) {
     poolToday: r.pool_day === utcDay() ? Number(r.pool_day_count) || 0 : 0,
     poolDaily: POOL_DAILY,
     poolNotice: r.pool_notice || null,
+    useFor: r.use_for === 'chat' || r.use_for === 'bot' ? r.use_for : 'all',
   };
 }
 export const providersPublic = () => Object.entries(USER_PROVIDERS).map(([id, p]) => ({ id, label: p.label, labelEn: p.labelEn ?? p.label, hint: p.hint ?? null, needsEndpoint: !!p.needsEndpoint }));
@@ -335,12 +338,13 @@ export const providersPublic = () => Object.entries(USER_PROVIDERS).map(([id, p]
 export async function listOwnKeys(userId, limit = KEY_LIMITS.free) {
   const rows = await all('SELECT * FROM user_api_keys WHERE user_id = ? ORDER BY id', Number(userId));
   const pref = await get('SELECT direct FROM user_key_prefs WHERE user_id = ?', Number(userId)).catch(() => null);
+  const u = await get('SELECT plan FROM users WHERE id = ?', Number(userId)).catch(() => null);
   const keys = rows.map(rowForUser);
   const counted = keys.filter((k) => !USER_PROVIDERS[k.provider]?.extra).length;
-  return { providers: providersPublic(), keys, max: limit, used: counted, plan: 'free', limits: KEY_LIMITS, direct: Number(pref?.direct) === 1, supporter: keys.some((k) => k.visibility === 'public' && k.enabled), poolDaily: POOL_DAILY };
+  return { providers: providersPublic(), keys, max: limit, used: counted, plan: planOf(u), limits: KEY_LIMITS, direct: Number(pref?.direct) === 1, supporter: keys.some((k) => k.visibility === 'public' && k.enabled), poolDaily: POOL_DAILY };
 }
 
-export async function addOwnKey(userId, { provider, label: labelRaw, key: keyRaw, baseUrl, model } = {}, { fetchImpl = globalThis.fetch, resolve = lookup, limit = KEY_LIMITS.free } = {}) {
+export async function addOwnKey(userId, { provider, label: labelRaw, key: keyRaw, baseUrl, model, useFor: useForRaw } = {}, { fetchImpl = globalThis.fetch, resolve = lookup, limit = KEY_LIMITS.free } = {}) {
   const spec = USER_PROVIDERS[provider];
   if (!spec) throw fail(t('Diesen Anbieter gibt es hier nicht.', 'This provider is not supported here.'));
   const key = String(keyRaw ?? '').trim();
@@ -358,6 +362,7 @@ export async function addOwnKey(userId, { provider, label: labelRaw, key: keyRaw
         `You already have ${count} of ${max} keys – that is the Free plan limit. With Premium you will soon be able to add more (Plus 5, Pro 10, Ultra 20). You can always add a Cursor key on top.`), 403);
     }
   }
+  const useFor = ['chat', 'bot', 'all'].includes(String(useForRaw ?? '').toLowerCase()) ? String(useForRaw).toLowerCase() : 'all';
   let label = String(labelRaw ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
   if (!label) label = `${spec.label.replace(/\s*\(.*\)$/, '')} ••••${key.slice(-4)}`.slice(0, 40);
   let base = null;
@@ -381,9 +386,9 @@ export async function addOwnKey(userId, { provider, label: labelRaw, key: keyRaw
   const secret = encryptSecret(key);
   if (decryptSecret(secret) !== key) throw fail(t('Speichern fehlgeschlagen.', 'Saving failed.'), 500);
   await run(
-    `INSERT INTO user_api_keys (user_id, provider, label, secret, key_hash, last4, enabled, admin_disabled, base_url, model_name, status, last_error, requests, last_used, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, NULL, 0, NULL, ?)`,
-    Number(userId), provider, label, secret, keyHash, maskKey(key).last4, base, modelName, result.ok ? 'ok' : result.status === 429 ? 'full' : 'ok', Date.now(),
+    `INSERT INTO user_api_keys (user_id, provider, label, secret, key_hash, last4, enabled, admin_disabled, base_url, model_name, status, last_error, requests, last_used, created_at, use_for)
+     VALUES (?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?, NULL, 0, NULL, ?, ?)`,
+    Number(userId), provider, label, secret, keyHash, maskKey(key).last4, base, modelName, result.ok ? 'ok' : result.status === 429 ? 'full' : 'ok', Date.now(), useFor,
   );
   forget(userId);
   const row = await get('SELECT * FROM user_api_keys WHERE user_id = ? AND key_hash = ?', Number(userId), keyHash);
@@ -484,7 +489,7 @@ export function ownKeysRouter({ currentUser, HttpError, wrap, errorHandler }) {
   const list = (req) => listOwnKeys(req.user.id, lim(req));
   r.get('/', wrapErr(async (req, res) => res.json(await list(req))));
   r.post('/', wrapErr(async (req, res) => {
-    const out = await addOwnKey(req.user.id, { provider: String(req.body?.provider ?? ''), label: req.body?.label, key: req.body?.key, baseUrl: req.body?.baseUrl, model: req.body?.model }, { limit: lim(req) });
+    const out = await addOwnKey(req.user.id, { provider: String(req.body?.provider ?? ''), label: req.body?.label, key: req.body?.key, baseUrl: req.body?.baseUrl, model: req.body?.model, useFor: req.body?.useFor }, { limit: lim(req) });
     res.json({ ok: true, warning: out.warning, added: { id: out.key.id, masked: out.key.masked }, ...(await list(req)) });
   }));
   r.post('/toggle', wrapErr(async (req, res) => {

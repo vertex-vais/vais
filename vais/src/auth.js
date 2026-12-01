@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { get, run, all, purgeChats } from './db.js';
 import { t, lang } from './i18n.js';
 import { isAdmin, isMod, isStaff, inTestMode, isUnlimited, UPLOADS_ENABLED } from './config.js';
+import { planOf, canUseApexBot } from './plans.js';
 import { publicOrigin } from './canonical.js';
 import { sendCode } from './mailer.js';
 import { signupGuard, codeGuard } from './guard.js';
@@ -130,7 +131,7 @@ export async function currentUser(req) {
   if (!token) return null;
   const hash = sha256(token);
   const row = await get(`
-    SELECT u.id, u.email, u.created_at, u.role, u.test_mode, s.last_seen FROM sessions s
+    SELECT u.id, u.email, u.created_at, u.role, u.test_mode, u.plan, s.last_seen FROM sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ? AND (u.blocked IS NULL OR u.blocked = 0)
   `, hash, Date.now());
@@ -361,7 +362,10 @@ auth.post('/delete', wrap(async (req, res) => {
   await run('DELETE FROM announcement_reads WHERE user_id = ?', me.id).catch(() => {});
   await run('DELETE FROM group_members WHERE user_id = ?', me.id).catch(() => {});
   await run('DELETE FROM user_api_keys WHERE user_id = ?', me.id).catch(() => {}); // eigene API-Keys endgültig weg
-  await run('UPDATE desktop_devices SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', Date.now(), me.id).catch(() => {}); // gekoppelte PCs trennen
+  await run('UPDATE desktop_devices SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', Date.now(), me.id).catch(() => {});
+  await run('DELETE FROM desktop_messages WHERE user_id = ?', me.id).catch(() => {});
+  await run('DELETE FROM desktop_queue WHERE user_id = ?', me.id).catch(() => {});
+  await run('DELETE FROM desktop_approvals WHERE user_id = ?', me.id).catch(() => {});
   await run('DELETE FROM codes WHERE email = ?', me.email);
   await run('DELETE FROM users WHERE id = ?', me.id);
   res.clearCookie(COOKIE, { path: '/' });
@@ -440,7 +444,7 @@ auth.get('/me', wrap(async (req, res) => {
   if (!user) return res.status(401).json({ error: t('Nicht angemeldet.', 'Not signed in.') });
   const flags = await get('SELECT welcomed, tour_seen FROM users WHERE id = ?', user.id);
   const welcomed = flags?.welcomed;
-  res.json({ user: { email: user.email, admin: isAdmin(user) || undefined, mod: isMod(user) || undefined, testMode: isStaff(user) ? inTestMode(user) : undefined, unlimited: isUnlimited(user) || undefined, welcome: !welcomed || undefined, tour: !flags?.tour_seen || undefined, uploads: UPLOADS_ENABLED || undefined } });
+  res.json({ user: { email: user.email, admin: isAdmin(user) || undefined, mod: isMod(user) || undefined, testMode: isStaff(user) ? inTestMode(user) : undefined, unlimited: isUnlimited(user) || undefined, welcome: !welcomed || undefined, tour: !flags?.tour_seen || undefined, uploads: UPLOADS_ENABLED || undefined, plan: planOf(user), apexBot: canUseApexBot(user) || undefined } });
 }));
 // Willkommens-Paket gesehen → nie wieder zeigen (auf keinem Gerät)
 auth.post('/welcomed', wrap(async (req, res) => {

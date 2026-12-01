@@ -7,6 +7,7 @@ import { Listener, canRecord, toText, setAudioSession, hasAudioSession } from '.
 import { OnlineVoice } from './voice-out.js';
 import { buildDeck, parseSlides } from './deck.js';
 import { applyFx, fxPrefs, setBusy, sendOrb, runEgg, logoTap, enableTilt, setHaptic } from './fx.js';
+import { initApexBot, applyApexBotAccess, showApexBot } from './apexbot.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 translateDom();
@@ -299,6 +300,7 @@ const el = {
   stats: $('#stats'),
   konto: $('#konto'),
   premium: $('#premium'),
+  apexbot: $('#apexbot'),
   dock: $('.dock'),
   drawer: $('#drawer'),
   dList: $('#d-list'),
@@ -411,14 +413,17 @@ function showView(view) {
   el.stats.hidden = view !== 'stats';
   el.konto.hidden = view !== 'konto';
   el.premium.hidden = view !== 'premium';
-  el.dock.hidden = view === 'board' || view === 'stats' || view === 'konto' || view === 'premium';
+  if (el.apexbot) el.apexbot.hidden = view !== 'apexbot';
+  el.dock.hidden = view === 'board' || view === 'stats' || view === 'konto' || view === 'premium' || view === 'apexbot';
   el.newChat.hidden = view === 'home';
   $('#share-chat').hidden = view !== 'thread';
   $('#suggest').hidden = view !== 'home';
   document.body.dataset.view = view;
   if (view === 'home' || view === 'thread') paintIncognito();
   else { $('#incognito-btn').hidden = true; $('#incognito-banner').hidden = true; }
-  if (view === 'board' || view === 'stats' || view === 'konto' || view === 'premium') el.title.textContent = '';
+  if (view === 'board' || view === 'stats' || view === 'konto' || view === 'premium' || view === 'apexbot') el.title.textContent = '';
+  if (view === 'apexbot') showApexBot();
+  document.dispatchEvent(new CustomEvent('vais:view', { detail: view }));
 }
 
 // ── Vorschläge auf der Startseite ─────────────────────────────────
@@ -2853,6 +2858,11 @@ async function route() {
   if (h === '#statistik') return showStats();
   if (h === '#kontostand') return showKonto();
   if (h === '#premium') return showPremium();
+  if (h === '#apex-bot' || h === '#apexbot') {
+    if ($('#d-apexbot')?.hidden) return go('');
+    if (state.chat) resetChat();
+    return showView('apexbot');
+  }
   if (h === '#geraete') {
     // aus der Benachrichtigung „Neue Anmeldung“: Einstellungen bei den Geräten öffnen
     history.replaceState(null, '', location.pathname);
@@ -3950,7 +3960,7 @@ function paintOwnKeys(data) {
     const st = OWN_STATE[k.adminDisabled ? 'admin' : !k.enabled ? 'off' : k.status] ?? OWN_STATE.ok;
     const used = k.requests ? `${k.requests} ${t('Anfragen', 'requests')}${k.lastUsed ? ` · ${t('zuletzt', 'last')} ${ago(k.lastUsed)}` : ''}` : t('noch nicht benutzt', 'not used yet');
     return `<li>
-      <span class="ok-main"><b data-ok-label="${k.id}"></b><small>${escapeHtml(k.providerLabel)} · ${escapeHtml(k.masked)}${k.model ? ` · ${escapeHtml(k.model)}` : ''}</small><small>${escapeHtml(used)}</small>${k.lastError && k.status !== 'ok' ? `<small data-ok-err="${k.id}"></small>` : ''}${k.visibility === 'public' ? `<small class="ok-pool">💙 ${escapeHtml(t(`Öffentlich · für andere genutzt: ${k.poolRequests}× (heute ${k.poolToday} von ${k.poolDaily})`, `Public · used for others: ${k.poolRequests}× (today ${k.poolToday} of ${k.poolDaily})`))}</small>` : ''}${k.poolNotice ? `<small class="ok-notice">${escapeHtml(k.poolNotice)}</small>` : ''}</span>
+      <span class="ok-main"><b data-ok-label="${k.id}"></b><small>${escapeHtml(k.providerLabel)} · ${escapeHtml(k.masked)}${k.model ? ` · ${escapeHtml(k.model)}` : ''} · ${escapeHtml(k.useFor === 'bot' ? t('nur ApeX Bot', 'ApeX Bot only') : k.useFor === 'chat' ? t('nur Chat', 'chat only') : t('Chat und ApeX Bot', 'chat and ApeX Bot'))}</small><small>${escapeHtml(used)}</small>${k.lastError && k.status !== 'ok' ? `<small data-ok-err="${k.id}"></small>` : ''}${k.visibility === 'public' ? `<small class="ok-pool">💙 ${escapeHtml(t(`Öffentlich · für andere genutzt: ${k.poolRequests}× (heute ${k.poolToday} von ${k.poolDaily})`, `Public · used for others: ${k.poolRequests}× (today ${k.poolToday} of ${k.poolDaily})`))}</small>` : ''}${k.poolNotice ? `<small class="ok-notice">${escapeHtml(k.poolNotice)}</small>` : ''}</span>
       <span class="ok-state ${st[0]}">${escapeHtml(st[1]())}</span>
       ${k.canPublic && !k.adminDisabled ? `<button type="button" class="ok-toggle ok-vis" data-ok-vis="${k.id}" data-pub="${k.visibility === 'public' ? '1' : ''}">${k.visibility === 'public' ? t('Wieder privat', 'Make private') : t('Öffentlich machen', 'Make public')}</button>` : `<span class="ok-priv">${escapeHtml(t('Privat', 'Private'))}</span>`}
       ${okConsentFor === k.id ? `<div class="ok-consent">
@@ -3996,7 +4006,7 @@ $('#set-ownkey-form')?.addEventListener('submit', async (e) => {
   btn.disabled = true;
   setMsg(form, t('Teste den Key …', 'Testing the key …'), '');
   try {
-    const data = await post('/api/own-keys', { provider, key, label: $('#set-ownkey-label').value.trim(), baseUrl, model });
+    const data = await post('/api/own-keys', { provider, key, label: $('#set-ownkey-label').value.trim(), baseUrl, model, useFor: $('#set-ownkey-usefor')?.value || 'all' });
     $('#set-ownkey-value').value = '';
     $('#set-ownkey-label').value = '';
     paintOwnKeys(data);
@@ -4284,6 +4294,8 @@ async function init() {
   }
   // Admin-Links gibt es im HTML gar nicht – sie werden NUR eingefügt, wenn der Server bestätigt,
   // dass dieses Konto Admin oder Mod ist (der Admin-Bereich selbst prüft das zusätzlich auf dem Server)
+  applyApexBotAccess(user.apexBot === true);
+  initApexBot({ post, toast });
   creditsUnlimited = user.unlimited === true;
   setTourPending(user.tour === true); // Tour nur, wenn der Server sagt: neues Konto, noch nie gesehen
   if (user.admin === true || user.mod === true) {

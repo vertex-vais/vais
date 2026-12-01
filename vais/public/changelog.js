@@ -3,6 +3,13 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 21, date: '2026-12-01',
+    items: [
+      ['💻', t('ApeX Bot', 'ApeX Bot'), t('Ab Plus: ApeX auf deinem Windows-PC. Du schreibst vom Handy, siehst was passiert, gibst Aktionen frei und kannst jederzeit stoppen. Bildschirm-Vorschau nur, wenn du sie auf dem PC einschaltest.', 'From Plus: ApeX on your Windows PC. You write from your phone, see what happens, approve actions and can stop at any time. Screen preview only when you turn it on on the PC.')],
+      ['🔑', t('Keys für ApeX Bot', 'Keys for ApeX Bot'), t('Eigene und Admin-Keys kannst du für Chat, ApeX Bot oder beides festlegen.', 'You can set your own keys and admin keys for chat, ApeX Bot, or both.')],
+    ],
+  },
+  {
     id: 20, date: '2026-11-30',
     items: [
       ['👎', t('👎 mit kurzer Nachricht', '👎 with a short message'), t('Wenn dir eine Antwort nicht gefällt, schreib kurz, was nicht gut war (bis 250 Zeichen) – so wird ApeX besser.', 'If you dislike an answer, write briefly what was wrong (up to 250 characters) – that helps ApeX get better.')],

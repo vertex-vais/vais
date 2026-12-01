@@ -58,7 +58,7 @@ app.use((req, res, next) => {
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin',
     'Content-Security-Policy': sandbox ? SANDBOX_CSP : CSP,
-    'Permissions-Policy': 'camera=(), geolocation=(), payment=(), usb=(), microphone=(self)',
+    'Permissions-Policy': 'camera=(self), geolocation=(), payment=(), usb=(), microphone=(self)',
     'X-Permitted-Cross-Domain-Policies': 'none',
     ...(sandbox ? {} : { 'Cross-Origin-Opener-Policy': 'same-origin' }),
   });
@@ -286,6 +286,7 @@ process.on('SIGTERM', () => {
     if (runningCount() === 0 || Date.now() - started > 28_000) { clearInterval(tick); process.exit(0); }
   }, 500);
 });
+const { attachDesktopWs } = await import('./src/desktop.js');
 const server = app.listen(port, () => {
   console.log(`\n  ApeX läuft auf http://localhost:${port}`);
   // Telegram: Webhook + Befehle automatisch setzen (nur mit Token; Fehler blockieren nichts)
@@ -294,3 +295,4 @@ const server = app.listen(port, () => {
   else listModels().catch(() => {}); // Modellliste schon warm, damit die erste Antwort nicht darauf wartet
   if (!mailConfigured) console.log('  (Entwicklungsmodus: Codes werden hier in der Konsole angezeigt, kein E-Mail-Versand eingerichtet)');
 });
+attachDesktopWs(server);

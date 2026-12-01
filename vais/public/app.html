@@ -126,6 +126,80 @@
           <p class="prem-foot" data-en="Premium is a preview. Buying is not possible yet and nothing changes in your account. Prices may still change.">Premium ist eine Vorschau. Kaufen geht noch nicht, und an deinem Konto ändert sich nichts. Preise können sich noch ändern.</p>
         </div>
       </section>
+      <section class="board apexbot-board" id="apexbot" hidden>
+        <div class="board-inner ab-inner">
+          <p class="prem-badge"><span data-en="From the Plus plan">Ab dem Plus-Plan</span></p>
+          <h1 class="board-title" data-en="ApeX Bot">ApeX Bot</h1>
+          <p class="board-sub" data-en="ApeX on your computer: you chat from your phone, ApeX works on the PC. You see what it does, you approve actions, and you can stop everything at any time.">ApeX auf deinem Computer: Du schreibst vom Handy, ApeX arbeitet auf dem PC. Du siehst, was passiert, gibst Aktionen frei und kannst jederzeit stoppen.</p>
+
+          <div class="ab-tabs" role="tablist">
+            <button type="button" class="ab-tab" data-ab="info" aria-selected="true" data-en="How it works">So geht’s</button>
+            <button type="button" class="ab-tab" data-ab="download" data-en="Download">Download</button>
+            <button type="button" class="ab-tab" data-ab="pair" data-en="Connect PC">PC verbinden</button>
+            <button type="button" class="ab-tab" data-ab="chat" data-en="Chat">Chat</button>
+          </div>
+
+          <div class="ab-panel" data-ab-panel="info">
+            <ol class="ab-steps">
+              <li><b data-en="Download">Download</b> <span data-en="Install ApeX on your Windows PC (Mac later).">Installiere ApeX auf deinem Windows-PC (Mac folgt). Beim ersten Start erklärt die App alles – inkl. großem Not-Aus.</span></li>
+              <li><b data-en="Connect">Verbinden</b> <span data-en="The PC shows a 6-digit code and a QR code. Enter the code here or scan the QR code.">Der PC zeigt einen 6-stelligen Code und einen QR-Code. Tippe den Code hier ein oder scanne den QR-Code.</span></li>
+              <li><b data-en="Chat">Chat</b> <span data-en="Write from your phone. ApeX works on the PC, shows a status pill, a blue frame around the window it uses, and a visible pointer.">Schreib vom Handy. ApeX arbeitet auf dem PC, zeigt eine Status-Pille, einen blauen Rahmen um das Fenster und einen sichtbaren Zeiger.</span></li>
+              <li><b data-en="Approve or stop">Freigeben oder stoppen</b> <span data-en="By default ApeX asks before each action (on the phone and on the PC). Emergency stop: Esc, Ctrl+Shift+Esc, or the red button.">Standard: ApeX fragt vor jeder Aktion (Handy und PC). Not-Aus: Esc, Strg+Shift+Esc oder der rote Knopf.</span></li>
+              <li><b data-en="Screen preview (optional)">Bildschirm-Vorschau (optional)</b> <span data-en="Turn it on on the PC. Then you can watch a live preview here – view only, no clicking from the phone. A clear indicator shows on the PC while it streams. You can stop it any time.">Schalte sie auf dem PC ein. Dann siehst du hier eine Live-Vorschau – nur ansehen, kein Klicken vom Handy. Am PC leuchtet ein Hinweis, solange gestreamt wird. Jederzeit aus.</span></li>
+            </ol>
+            <div class="ab-safety">
+              <h2 data-en="Safety">Sicherheit</h2>
+              <ul>
+                <li data-en="Ask before each action is the default. “Workspace only” allows screenshots only; “Full access” skips the ask, but the emergency stop always works.">„Vor jeder Aktion fragen“ ist der Standard. „Nur Arbeitsordner“ erlaubt nur Bildschirmfotos; „Voller Zugriff“ fragt nicht, der Not-Aus geht immer.</li>
+                <li data-en="The preview is off until you enable it on the PC. Frames are only kept briefly in memory and are not stored as a recording.">Die Vorschau ist aus, bis du sie auf dem PC einschaltest. Bilder bleiben nur kurz im Speicher und werden nicht als Aufnahme abgelegt.</li>
+                <li data-en="You can disconnect the PC here at any time.">Du kannst den PC hier jederzeit trennen.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="ab-panel" data-ab-panel="download" hidden>
+            <p class="ab-lead" data-en="Windows first. If a file is not ready yet, you’ll see “coming soon”.">Zuerst Windows. Wenn eine Datei noch nicht fertig ist, steht dort „bald verfügbar“.</p>
+            <div class="ab-downloads" id="ab-downloads"></div>
+            <p class="ab-hint" data-en="Windows may warn (“Windows protected your PC” / SmartScreen). That’s normal for a new app. Click “More info”, check that it is ApeX, then “Run anyway”. After install, allow the firewall if asked.">Windows warnt oft („Windows hat den PC geschützt“ / SmartScreen). Das ist bei einer neuen App normal. Auf „Weitere Informationen“, prüfen dass es ApeX ist, dann „Trotzdem ausführen“. Nach der Installation die Firewall zulassen, falls Windows fragt.</p>
+          </div>
+
+          <div class="ab-panel" data-ab-panel="pair" hidden>
+            <div id="ab-pcs" class="ab-pcs"></div>
+            <form id="ab-pair-form" class="ab-pair" novalidate>
+              <label for="ab-code" data-en="6-digit code from the PC">6-stelliger Code vom PC</label>
+              <input class="input" id="ab-code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="123 456" data-en-placeholder="123 456">
+              <button class="btn" type="submit" data-en="Connect">Verbinden</button>
+              <button class="btn ghost-btn" type="button" id="ab-scan" data-en="Scan QR code">QR-Code scannen</button>
+            </form>
+            <p class="msg" id="ab-pair-msg" role="status"></p>
+            <video id="ab-cam" class="ab-cam" playsinline hidden></video>
+            <button class="btn ghost-btn" type="button" id="ab-cam-stop" hidden data-en="Stop camera">Kamera aus</button>
+          </div>
+
+          <div class="ab-panel" data-ab-panel="chat" hidden>
+            <div id="ab-chat-empty" class="ab-empty" data-en="Connect a PC first.">Verbinde zuerst einen PC.</div>
+            <div id="ab-chat-box" hidden>
+              <div class="ab-toolbar">
+                <select class="input" id="ab-device" aria-label="PC"></select>
+                <span id="ab-online" class="ab-dot" hidden></span>
+                <button type="button" class="btn ghost-btn small" data-ab-q="pause" data-en="Pause">Pause</button>
+                <button type="button" class="btn ghost-btn small" data-ab-q="continue" data-en="Continue">Weiter</button>
+                <button type="button" class="btn ghost-btn small danger" data-ab-q="cancel" data-en="Cancel">Abbrechen</button>
+              </div>
+              <div class="ab-preview-wrap" id="ab-preview-wrap" hidden>
+                <p class="ab-preview-label" data-en="Screen preview (view only)">Bildschirm-Vorschau (nur ansehen)</p>
+                <img id="ab-preview" class="ab-preview" alt="">
+              </div>
+              <div id="ab-approvals" class="ab-approvals"></div>
+              <ol id="ab-log" class="ab-log" aria-live="polite"></ol>
+              <form id="ab-chat-form" class="ab-composer" novalidate>
+                <textarea class="input" id="ab-text" rows="2" maxlength="4000" placeholder="Was soll ApeX auf dem PC tun?" data-en-placeholder="What should ApeX do on the PC?"></textarea>
+                <button class="btn" type="submit" data-en="Send">Senden</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </section>
       <section class="board konto" id="konto" hidden>
         <div class="board-inner">
           <h1 class="board-title" data-en="Account balance">Kontostand</h1>
@@ -255,6 +329,10 @@
       <button class="drawer-item" id="d-stats">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="m7 15 4-4 3 3 6-6"/></svg>
         <span data-en="My stats">Meine Statistik</span>
+      </button>
+      <button class="drawer-item" id="d-apexbot" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8M12 18v3"/><circle cx="16" cy="9" r="1.6"/></svg>
+        <span>ApeX Bot</span>
       </button>
       <button class="drawer-item staff-only" id="d-board">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="14" width="4" height="6" rx="1"/><rect x="10" y="9" width="4" height="11" rx="1"/><rect x="17" y="4" width="4" height="16" rx="1"/></svg>
@@ -574,6 +652,13 @@
               <input class="input" id="set-ownkey-base" autocomplete="off" spellcheck="false" placeholder="Basis-URL, z. B. https://api.example.com/v1" data-en-placeholder="Base URL, e.g. https://api.example.com/v1">
               <input class="input" id="set-ownkey-model" maxlength="120" autocomplete="off" spellcheck="false" placeholder="Modellname" data-en-placeholder="Model name">
             </div>
+            <label class="set-row"><span data-en="Use for">Verwenden für</span>
+              <select class="input set-select" id="set-ownkey-usefor">
+                <option value="all" data-en="Chat and ApeX Bot">Chat und ApeX Bot</option>
+                <option value="chat" data-en="Chat only">Nur Chat</option>
+                <option value="bot" data-en="ApeX Bot only">Nur ApeX Bot</option>
+              </select>
+            </label>
             <p class="set-hint" id="set-ownkey-where"></p>
             <p class="msg" role="status"></p>
             <button class="btn" type="submit" data-en="Test and save">Testen und speichern</button>

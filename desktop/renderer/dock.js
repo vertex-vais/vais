@@ -11,6 +11,9 @@ stopBtn.addEventListener('click', () => window.apex.stop());
 function paint(s) {
   avatar.classList.toggle('busy', ['thinking', 'searching'].includes(s.status));
   avatar.classList.toggle('control', !!s.controlling);
+  avatar.classList.toggle('face-think', s.status === 'thinking' || s.status === 'searching');
+  avatar.classList.toggle('face-work', !!s.controlling);
+  avatar.classList.toggle('face-ok', s.status === 'done');
   stopBtn.hidden = !s.controlling;
   const e = EMOJI[s.status];
   badge.hidden = !e;

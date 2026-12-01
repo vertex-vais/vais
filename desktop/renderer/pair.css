@@ -8,3 +8,6 @@ button.ghost { background: transparent; color: #bbb; border: 1px solid #333; }
 .err { color: #ff6b6b; min-height: 1em; }
 .row { display: flex; gap: 8px; justify-content: center; align-items: center; margin: 12px 0; }
 [hidden] { display: none !important; }
+.qr { width: 200px; height: 200px; margin: 8px auto; background: #fff; border-radius: 12px; display: block; }
+select { max-width: 100%; font: inherit; border-radius: 8px; padding: 6px; }
+.row { flex-wrap: wrap; }

@@ -10,9 +10,27 @@ async function api(server, path, body, token) {
     signal: AbortSignal.timeout(15_000),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || `Fehler ${res.status}`), { status: res.status });
+  if (!res.ok) {
+    let text = data.error || `Fehler ${res.status}`;
+    if (res.status === 403) text = data.error || 'ApeX Bot ist in diesem Konto nicht freigeschaltet (Plus oder höher, bzw. Admin).';
+    throw Object.assign(new Error(text), { status: res.status });
+  }
   return data;
 }
+
+function explainPairError(err) {
+  const msg = String(err?.message || err || '');
+  const status = err?.status;
+  if (err?.name === 'TimeoutError' || /aborted|timeout|AbortError/i.test(msg)) {
+    return 'Keine Antwort vom Server. Prüfe deine Internetverbindung und ob die Firewall ApeX zulässt.';
+  }
+  if (/fetch|ECONNREFUSED|ENOTFOUND|network|Failed to fetch|ENETUNREACH/i.test(msg)) {
+    return 'Keine Verbindung zum Server. Prüfe Internet, WLAN und die Windows-Firewall (ApeX zulassen).';
+  }
+  if (status === 410 || /abgelaufen/i.test(msg)) return 'Der Code ist abgelaufen. Tippe auf „Code anzeigen“ für einen neuen Code und QR-Code.';
+  return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+}
+
 
 const deviceName = (custom) => (custom || `${os.hostname()} · ${process.platform === 'darwin' ? 'Mac' : process.platform === 'win32' ? 'Windows' : 'Linux'}`).slice(0, 60);
 
@@ -36,4 +54,4 @@ async function waitForToken(server, { pairId, pollSecret, expiresAt }, { signal,
 
 const whoami = (server, token) => api(server, '/api/desktop/whoami', null, token);
 
-module.exports = { start, waitForToken, whoami, deviceName };
+module.exports = { start, waitForToken, whoami, deviceName, explainPairError };

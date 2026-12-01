@@ -58,3 +58,6 @@ Aufbau:
 - `renderer/` – die kleinen Fenster
 
 Der Ordner `desktop/` gehört nicht zum Render-Server (`rootDir: vais`) und läuft nicht in den Server-Tests.
+
+
+Siehe [TEST-CHECKLIST.md](TEST-CHECKLIST.md) für den ersten Start unter Windows (inkl. SmartScreen).

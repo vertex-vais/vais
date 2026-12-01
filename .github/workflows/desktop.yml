@@ -1,0 +1,138 @@
+# ApeX Desktop: Windows hat Vorrang und wird am gründlichsten getestet.
+# macOS ist zweitrangig (läuft mit, darf den Windows-Release nicht blockieren).
+name: ApeX Desktop
+
+on:
+  push:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+jobs:
+  test-windows:
+    name: Test (Windows, gründlich)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: Lint und Unit-Tests
+        run: npm run lint && npm test
+      - name: Smoke (Start, Code+QR, Chat, Not-Aus, Vorschau)
+        run: npm run smoke
+        env:
+          APEX_SMOKE: '1'
+
+  build-windows:
+    name: Installer (Windows)
+    needs: test-windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: NSIS-Installer bauen
+        run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ApeX-Windows
+          path: |
+            desktop/dist/*.exe
+            desktop/dist/*.yml
+          if-no-files-found: error
+
+  test-macos:
+    name: Test (macOS, zweitrangig)
+    runs-on: macos-latest
+    timeout-minutes: 25
+    continue-on-error: true
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run lint && npm test
+      - name: Smoke (gekürzt, zweitrangig)
+        run: npm run smoke
+        env:
+          APEX_SMOKE: '1'
+
+  build-macos:
+    name: Installer (macOS, zweitrangig)
+    needs: test-macos
+    if: always() && needs.test-macos.result != 'cancelled'
+    continue-on-error: true
+    runs-on: macos-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - name: DMG bauen
+        run: npm run dist:mac
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: ApeX-macOS
+          path: desktop/dist/*.dmg
+          if-no-files-found: warn
+
+  release:
+    name: GitHub-Release (Windows zuerst)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Release anlegen oder aktualisieren
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tag="desktop-v$(node -p "require('./desktop/package.json').version")"
+          files=$(find artifacts -type f \( -name '*.exe' -o -name '*.dmg' \) | tr '\n' ' ')
+          if [ -z "${files// }" ]; then echo "Keine Installer gefunden"; exit 1; fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" $files --clobber
+          else
+            gh release create "$tag" $files --title "ApeX Desktop $tag" --notes "Windows-Installer (unsigniert). macOS folgt, sobald der Build da ist. SmartScreen: Weitere Informationen → Trotzdem ausführen."
+          fi

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+<link rel="stylesheet" href="panel.css">
+<title>ApeX</title>
+</head>
+<body>
+  <header>
+    <h1>ApeX</h1>
+    <p id="who" class="muted"></p>
+    <button type="button" id="stop" class="stop">NOT-AUS</button>
+  </header>
+  <section>
+    <h2>Aufgaben</h2>
+    <ol id="queue"></ol>
+    <div class="row">
+      <button type="button" id="pause" class="ghost">Pause</button>
+      <button type="button" id="resume" class="ghost">Weiter</button>
+      <button type="button" id="cancel" class="ghost">Abbrechen</button>
+    </div>
+  </section>
+  <section>
+    <h2>Was ApeX tut</h2>
+    <ol id="log"></ol>
+  </section>
+  <script src="panel.js"></script>
+</body>
+</html>

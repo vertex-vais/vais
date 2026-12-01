@@ -11,3 +11,7 @@ body { width: 84px; height: 84px; display: grid; place-items: center; -webkit-ap
 .stop { position: absolute; top: 2px; left: 2px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: #e5484d; color: #fff; font-size: 10px; cursor: pointer; }
 .stop[hidden] { display: none; }
 @keyframes breathe { 50% { transform: scale(1.05); } }
+
+.avatar.face-think img { filter: saturate(1.1) brightness(1.05); }
+.avatar.face-work { border-color: #2f7bff; }
+.avatar.face-ok { border-color: #22c55e; }

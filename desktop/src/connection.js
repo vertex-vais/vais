@@ -1,9 +1,8 @@
 // Verbindung zum ApeX-Server (WebSocket, wss://…/api/desktop/ws). Meldet sich mit dem Geräte-Schlüssel an
 // (erste Nachricht „hello“) und verbindet sich bei Abbruch mit wachsender Pause neu.
-// Hinweis: Der Server-Teil dieses Endpunkts ist noch nicht live (siehe PROTOCOL.md) – bis dahin wartet die App still.
 const { hello, parseServerMessage } = require('./protocol.js');
 
-function connect({ server, token, device, version, onMessage, onState }) {
+function connect({ server, token, device, version, permission, previewEnabled, onMessage, onState }) {
   let ws = null;
   let closed = false;
   let delay = 2000;
@@ -16,7 +15,7 @@ function connect({ server, token, device, version, onMessage, onState }) {
     try { ws = new WebSocket(url); } catch { return retry(); }
     ws.addEventListener('open', () => {
       delay = 2000;
-      ws.send(hello({ token, device, version, platform: process.platform }));
+      ws.send(hello({ token, device, version, platform: process.platform, permission, previewEnabled }));
       onState?.('online');
     });
     ws.addEventListener('message', (e) => {

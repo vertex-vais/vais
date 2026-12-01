@@ -53,8 +53,11 @@ function parseServerMessage(raw) {
   switch (msg.type) {
     case 'welcome': return { type: 'welcome', user: String(msg.user ?? ''), device: String(msg.device ?? '') };
     case 'ping': return { type: 'ping' };
-    case 'status': return msg.status in STATUS ? { type: 'status', status: msg.status } : null;
+    case 'status': return msg.status in STATUS ? { type: 'status', status: msg.status, task: String(msg.task ?? '').slice(0, 200) } : null;
     case 'control.begin': return { type: 'control.begin', task: String(msg.task ?? '').slice(0, 200) };
+    case 'queue': return { type: 'queue', action: String(msg.action ?? ''), id: msg.id };
+    case 'approval': return { type: 'approval', id: Number(msg.id) || msg.id, decision: String(msg.decision ?? '') };
+    case 'approval.request': return { type: 'approval.request', id: msg.id, summary: String(msg.summary ?? '').slice(0, 400), reason: String(msg.reason ?? '').slice(0, 300) };
     case 'control.end': return { type: 'control.end' };
     case 'action': {
       if (typeof msg.id !== 'string' || !/^[\w-]{1,64}$/.test(msg.id)) return null;
@@ -66,7 +69,7 @@ function parseServerMessage(raw) {
   }
 }
 
-const hello = ({ token, device, version, platform }) => JSON.stringify({ type: 'hello', protocol: VERSION, token, device, version, platform, capabilities: ACTIONS });
+const hello = ({ token, device, version, platform, permission, previewEnabled }) => JSON.stringify({ type: 'hello', protocol: VERSION, token, device, version, platform, permission: permission || 'ask', previewEnabled: !!previewEnabled, capabilities: ACTIONS });
 const result = (id, ok, data) => JSON.stringify(ok ? { type: 'result', id, ok: true, data } : { type: 'result', id, ok: false, error: String(data ?? 'Fehler') });
 const stop = (reason) => JSON.stringify({ type: 'control.stop', reason });
 

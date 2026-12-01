@@ -6,6 +6,7 @@ import { get, run, all, getSetting, setSetting, logEvent } from './db.js';
 import { t } from './i18n.js';
 import { currentUser, HttpError, wrap, errorHandler } from './auth.js';
 import { isAdmin, isStaff, inTestMode, isUnlimited, ADMIN_EMAILS } from './config.js';
+import { normalizePlan, planOf } from './plans.js';
 import { notifyUser } from './push.js';
 import { describeModel, listModels, demoMode, keyRuntime, forgetModelCache, recentProviderErrors } from './models.js';
 import { limitSettings, saveLimitSettings, LIMIT_FIELDS, costSettings, saveCostSettings, COST_FIELDS, usageMap, resetUsage, scaled } from './limits.js';
@@ -226,13 +227,13 @@ admin.post('/reports/act', wrap(async (req, res) => {
 admin.get('/users', wrap(async (req, res) => {
   const q = String(req.query.q ?? '').trim().toLowerCase().slice(0, 100);
   const [L, used] = await Promise.all([limitSettings(), usageMap()]);
-  const rows = await all(`SELECT u.id, u.email, u.verified, u.blocked, u.created_at, u.daily_limit, u.role, u.test_mode,
+  const rows = await all(`SELECT u.id, u.email, u.verified, u.blocked, u.created_at, u.daily_limit, u.role, u.test_mode, u.plan,
       (SELECT COUNT(*) FROM chats c WHERE c.user_id = u.id) AS chats,
       (SELECT MAX(COALESCE(c.updated_at, c.created_at)) FROM chats c WHERE c.user_id = u.id) AS last_active
     FROM users u ${q ? 'WHERE u.email LIKE ?' : ''} ORDER BY u.created_at DESC LIMIT 100`, ...(q ? [`%${q.replace(/[%_]/g, '')}%`] : []));
   res.json({
     users: rows.map((u) => ({
-      id: Number(u.id), email: u.email, verified: !!u.verified, blocked: !!u.blocked, admin: ADMIN_EMAILS.includes(u.email), mod: u.role === 'mod' && !ADMIN_EMAILS.includes(u.email),
+      id: Number(u.id), email: u.email, verified: !!u.verified, blocked: !!u.blocked, admin: ADMIN_EMAILS.includes(u.email), mod: u.role === 'mod' && !ADMIN_EMAILS.includes(u.email), plan: planOf(u),
       created: Number(u.created_at), chats: Number(u.chats), lastActive: u.last_active ? Number(u.last_active) : null,
       ...(() => {
         const own = u.daily_limit === null || u.daily_limit === undefined ? null : Number(u.daily_limit);
@@ -342,7 +343,7 @@ admin.post(['/provider-keys', '/keys', '/cursor-keys'], adminOnly, wrap(async (r
   try {
     row = cursorOnly
       ? await addCursorKey(req.body?.label, req.body?.key)
-      : await addProviderKey({ provider, label: req.body?.label, key: req.body?.key, baseUrl: req.body?.baseUrl, model: req.body?.model });
+      : await addProviderKey({ provider, label: req.body?.label, key: req.body?.key, baseUrl: req.body?.baseUrl, model: req.body?.model, useFor: req.body?.useFor });
   } catch (err) { throw new HttpError(err.status ?? 400, err.message); }
   forgetModelCache(row.provider ?? provider);
   await logEvent('admin', null, `API-Key hinzugefügt: ${row.provider ?? 'cursor'} ${row.label} ${row.masked}`);
@@ -422,6 +423,17 @@ admin.get('/feedback', wrap(async (req, res) => {
 }));
 
 // ── Rollen: Admins machen Nutzer zu Moderatoren (und wieder zurück) ──
+
+admin.post('/plan', adminOnly, wrap(async (req, res) => {
+  const id = Number(req.body?.userId);
+  const plan = normalizePlan(req.body?.plan);
+  const user = Number.isInteger(id) ? await get('SELECT id, email, plan FROM users WHERE id = ?', id) : null;
+  if (!user) throw new HttpError(404, t('Nutzer nicht gefunden.', 'User not found.'));
+  await run('UPDATE users SET plan = ? WHERE id = ?', plan, user.id);
+  await logEvent('admin', null, `Plan von ${user.email}: ${planOf(user)} → ${plan}`);
+  res.json({ ok: true, plan });
+}));
+
 admin.post('/role', adminOnly, wrap(async (req, res) => {
   const id = Number(req.body?.userId);
   const role = req.body?.role === 'mod' ? 'mod' : null;
