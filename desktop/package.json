@@ -2,7 +2,10 @@
   "name": "apex-desktop",
   "version": "0.2.0",
   "private": true,
-  "description": "ApeX Desktop \u2013 Begleiter-App f\u00fcr Windows, Linux und Mac",
+  "description": "ApeX Desktop – Begleiter-App für Windows, Linux und Mac",
+  "author": "ApeX",
+  "homepage": "https://apex-vertex.onrender.com",
+  "desktopName": "ApeX.desktop",
   "main": "src/main.js",
   "type": "commonjs",
   "engines": {
@@ -13,9 +16,9 @@
     "lint": "eslint . && node scripts/check.js",
     "test": "node --test test/*.test.js",
     "smoke": "node scripts/smoke.mjs",
-    "dist:win": "electron-builder --win nsis",
-    "dist:mac": "electron-builder --mac dmg",
-    "dist:linux": "electron-builder --linux AppImage deb"
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:mac": "electron-builder --mac dmg --publish never",
+    "dist:linux": "electron-builder --linux AppImage deb --publish never"
   },
   "dependencies": {
     "@nut-tree-fork/nut-js": "^4.2.6"
@@ -57,14 +60,19 @@
       "synopsis": "ApeX auf deinem Computer",
       "artifactName": "ApeX-${version}-${os}.${ext}",
       "desktop": {
-        "Name": "ApeX",
-        "Comment": "Du schreibst vom Handy, ApeX arbeitet auf dem PC",
-        "StartupWMClass": "apex"
+        "entry": {
+          "Name": "ApeX",
+          "Comment": "Du schreibst vom Handy, ApeX arbeitet auf dem PC",
+          "StartupWMClass": "ApeX"
+        }
       },
       "target": [
         "AppImage",
         "deb"
-      ]
+      ],
+      "executableName": "apex",
+      "maintainer": "ApeX",
+      "syncDesktopName": true
     },
     "deb": {
       "packageName": "apex"

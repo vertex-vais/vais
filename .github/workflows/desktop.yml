@@ -105,6 +105,10 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
+      - name: Paket-Werkzeuge
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fakeroot xz-utils dpkg
       - name: AppImage und .deb bauen
         run: npm run dist:linux
       - uses: actions/upload-artifact@v4
