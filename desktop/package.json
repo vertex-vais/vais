@@ -1,8 +1,11 @@
 {
   "name": "apex-desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "ApeX Desktop – Begleiter-App für Windows und Mac",
+  "description": "ApeX Desktop – Begleiter-App für Windows, Linux und Mac",
+  "author": "ApeX",
+  "homepage": "https://apex-vertex.onrender.com",
+  "desktopName": "ApeX.desktop",
   "main": "src/main.js",
   "type": "commonjs",
   "engines": {
@@ -13,8 +16,9 @@
     "lint": "eslint . && node scripts/check.js",
     "test": "node --test test/*.test.js",
     "smoke": "node scripts/smoke.mjs",
-    "dist:win": "electron-builder --win nsis",
-    "dist:mac": "electron-builder --mac dmg"
+    "dist:win": "electron-builder --win nsis --publish never",
+    "dist:mac": "electron-builder --mac dmg --publish never",
+    "dist:linux": "electron-builder --linux AppImage deb --publish never"
   },
   "dependencies": {
     "@nut-tree-fork/nut-js": "^4.2.6"
@@ -38,10 +42,40 @@
     ],
     "mac": {
       "category": "public.app-category.productivity",
-      "icon": "assets/apex.png"
+      "icon": "assets/apex.png",
+      "artifactName": "ApeX-${version}-${arch}.${ext}"
     },
     "win": {
-      "icon": "assets/apex.png"
+      "icon": "assets/apex.png",
+      "artifactName": "ApeX-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "artifactName": "ApeX-Setup-${version}.${ext}",
+      "shortcutName": "ApeX",
+      "uninstallDisplayName": "ApeX"
+    },
+    "linux": {
+      "icon": "assets/apex.png",
+      "category": "Utility",
+      "synopsis": "ApeX auf deinem Computer",
+      "artifactName": "ApeX-${version}-${os}.${ext}",
+      "desktop": {
+        "entry": {
+          "Name": "ApeX",
+          "Comment": "Du schreibst vom Handy, ApeX arbeitet auf dem PC",
+          "StartupWMClass": "ApeX"
+        }
+      },
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "executableName": "apex",
+      "maintainer": "ApeX",
+      "syncDesktopName": true
+    },
+    "deb": {
+      "packageName": "apex"
     }
   }
 }

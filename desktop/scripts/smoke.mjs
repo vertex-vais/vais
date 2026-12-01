@@ -38,7 +38,10 @@ const electronBin = process.platform === 'win32'
   ? join(root, 'node_modules', 'electron', 'cli.js')
   : join(root, 'node_modules', 'electron', 'cli.js');
 
-const child = spawn(process.execPath, [electronBin, root, '--smoke'], {
+const electronArgs = [electronBin, root, '--smoke'];
+if (process.platform === 'linux') electronArgs.push('--no-sandbox');
+
+const child = spawn(process.execPath, electronArgs, {
   cwd: root,
   env: {
     ...process.env,

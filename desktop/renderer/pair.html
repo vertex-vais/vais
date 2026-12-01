@@ -7,32 +7,34 @@
 <title>ApeX koppeln</title>
 </head>
 <body>
-  <img class="logo" src="../assets/apex-192.png" alt="ApeX">
-  <h1>PC mit ApeX verbinden</h1>
-  <div id="idle">
-    <p>In der ApeX-App auf dem Handy: Seitenleiste → <b>ApeX Bot</b> (ab Plus) → „PC verbinden“. Du bekommst hier einen 6-stelligen Code und einen QR-Code.</p>
-    <button id="start">Code und QR anzeigen</button>
+  <div class="card">
+    <img class="logo" src="../assets/apex-192.png" alt="ApeX">
+    <h1>PC mit ApeX verbinden</h1>
+    <div id="idle">
+      <p>In der ApeX-App auf dem Handy: Seitenleiste → <b>ApeX Bot</b> (ab Plus) → „PC verbinden“. Du bekommst hier einen 6-stelligen Code und einen QR-Code.</p>
+      <button type="button" class="btn" id="start">Code und QR anzeigen</button>
+    </div>
+    <div id="code-box" hidden>
+      <p class="code" id="code"></p>
+      <img id="qr" class="qr" alt="QR-Code zum Koppeln" hidden>
+      <p class="muted" id="expires"></p>
+      <button type="button" id="cancel" class="btn ghost">Abbrechen</button>
+    </div>
+    <div id="done" hidden>
+      <p>✅ Verbunden<span id="who"></span>. Du kannst dieses Fenster schließen.</p>
+      <label class="row">Berechtigung
+        <select id="perm">
+          <option value="workspace">Nur Arbeitsordner (nur Bildschirmfoto)</option>
+          <option value="ask" selected>Vor jeder Aktion fragen (empfohlen)</option>
+          <option value="full">Voller Zugriff (Not-Aus bleibt)</option>
+        </select>
+      </label>
+      <label class="row"><input type="checkbox" id="preview"> Bildschirm-Vorschau aufs Handy (nur ansehen)</label>
+      <p class="muted">Die Vorschau bleibt aus, bis du sie hier einschaltest. Am PC erscheint dann ein Hinweis. Jederzeit wieder aus.</p>
+      <button type="button" id="unpair" class="btn ghost">Trennen</button>
+    </div>
+    <p class="err" id="err" role="status"></p>
   </div>
-  <div id="code-box" hidden>
-    <p class="code" id="code"></p>
-    <img id="qr" class="qr" alt="QR-Code zum Koppeln" hidden>
-    <p class="muted" id="expires"></p>
-    <button id="cancel" class="ghost">Abbrechen</button>
-  </div>
-  <div id="done" hidden>
-    <p>✅ Verbunden<span id="who"></span>. Du kannst dieses Fenster schließen.</p>
-    <label class="row">Berechtigung
-      <select id="perm">
-        <option value="workspace">Nur Arbeitsordner (nur Bildschirmfoto)</option>
-        <option value="ask" selected>Vor jeder Aktion fragen (empfohlen)</option>
-        <option value="full">Voller Zugriff (Not-Aus bleibt)</option>
-      </select>
-    </label>
-    <label class="row"><input type="checkbox" id="preview"> Bildschirm-Vorschau aufs Handy (nur ansehen)</label>
-    <p class="muted">Die Vorschau bleibt aus, bis du sie hier einschaltest. Am PC erscheint dann ein Hinweis. Jederzeit wieder aus.</p>
-    <button id="unpair" class="ghost">Trennen</button>
-  </div>
-  <p class="err" id="err"></p>
   <script src="pair.js"></script>
 </body>
 </html>

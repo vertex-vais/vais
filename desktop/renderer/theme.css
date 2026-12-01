@@ -1,0 +1,49 @@
+/* ApeX-Farben, dunkles Overlay – gleicher Stil wie die Website im Dunkelmodus. */
+:root {
+  --bg: #000000;
+  --surface: #0b0b0d;
+  --surface-2: #141417;
+  --border: #303036;
+  --text: #e6e6e9;
+  --heading: #ffffff;
+  --muted: #b4b4bc;
+  --primary: #f4f4f5;
+  --primary-text: #000000;
+  --danger: #e5484d;
+  --success: #6fbf8a;
+  --radius: 12px;
+  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 15px/1.45 var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2 { color: var(--heading); font-weight: 700; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+.btn {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: .7rem 1.15rem;
+  background: var(--primary);
+  color: var(--primary-text);
+  font-weight: 650;
+}
+.btn.ghost {
+  background: var(--surface-2);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.btn.danger, .stop {
+  background: var(--danger);
+  color: #fff;
+  border: 0;
+}
+.muted { color: var(--muted); }
+.logo { width: 64px; height: 64px; border-radius: 16px; background: var(--surface-2); }
+[hidden] { display: none !important; }

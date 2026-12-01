@@ -17,6 +17,11 @@ const ICON = join(__dirname, '..', 'assets', 'apex.png');
 const PRELOAD = join(__dirname, 'preload.js');
 const R = (f) => join(__dirname, '..', 'renderer', f);
 const SMOKE = settings.smoke();
+if (SMOKE || process.env.ELECTRON_DISABLE_SANDBOX === '1') {
+  app.commandLine.appendSwitch('no-sandbox');
+  app.commandLine.appendSwitch('disable-gpu-sandbox');
+}
+if (SMOKE && process.env.APEX_SMOKE_OUT) app.setPath('userData', process.env.APEX_SMOKE_OUT);
 
 let dock = null;
 let chat = null;
@@ -437,7 +442,7 @@ async function runSmoke() {
   try {
     out.start = !!(dock && pill);
     const s = settings.load();
-    const p = await pairing.start(s.server, 'CI-Windows');
+    const p = await pairing.start(s.server, `CI-${process.platform}`);
     out.pairCode = /^\d{6}$/.test(p.code);
     out.qr = typeof p.qrDataUrl === 'string' && p.qrDataUrl.startsWith('data:image');
     state.pairing = { code: p.code, expiresAt: p.expiresAt, qrDataUrl: p.qrDataUrl };
