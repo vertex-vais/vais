@@ -1,9 +1,21 @@
-body { margin: 0; padding: 28px 28px 32px; font: 15px/1.5 -apple-system, "Segoe UI", sans-serif; background: #0b0b0c; color: #f2f2f2; max-width: 520px; }
-.logo { width: 56px; height: 56px; border-radius: 14px; }
-h1 { font-size: 22px; margin: 12px 0 8px; }
-ol { padding-left: 1.2rem; }
-li { margin: .45rem 0; }
-.muted { color: #9a9a9a; font-size: 13px; }
-.stop-wrap { margin: 18px 0; padding: 16px; border-radius: 16px; background: #1a1010; text-align: center; }
-.stop { width: 100%; padding: 18px 12px; border: 0; border-radius: 16px; background: #e5484d; color: #fff; font: 800 22px/1 "Segoe UI", sans-serif; letter-spacing: .08em; cursor: pointer; }
-#go { width: 100%; margin-top: 8px; border: 0; border-radius: 999px; padding: 12px 18px; font: 600 15px/1 "Segoe UI", sans-serif; background: #fff; color: #000; cursor: pointer; }
+@import "theme.css";
+body { padding: 28px 28px 32px; max-width: 520px; }
+h1 { font-size: 1.4rem; margin: 12px 0 8px; }
+ol { padding-left: 1.2rem; margin: 0 0 1rem; }
+li { margin: .5rem 0; }
+.stop-wrap {
+  margin: 18px 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: #1a1010;
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, var(--border));
+  text-align: center;
+}
+.stop {
+  width: 100%;
+  padding: 18px 12px;
+  border-radius: 16px;
+  font: 800 1.35rem/1 var(--sans);
+  letter-spacing: .08em;
+}
+#go { width: 100%; margin-top: 8px; }

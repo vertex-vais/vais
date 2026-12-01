@@ -1,12 +1,12 @@
-# Test-Checkliste für ApeX auf dem Windows-PC
+# Test-Checkliste für ApeX auf dem PC
 
-Kurz, damit der erste Test klappt. Nimm dir etwa 15–20 Minuten.
+Kurz, damit der erste Test klappt. Nimm dir etwa 15–20 Minuten. **Windows hat Vorrang**; Linux und Mac folgen demselben Ablauf.
 
 ## Vorher
 
 1. In ApeX (Handy oder Browser) angemeldet sein, mit dem Konto, das du koppeln willst.
 2. ApeX Bot siehst du in der Seitenleiste nur ab dem **Plus-Plan** (Admins immer). Wenn der Menüpunkt fehlt, im Admin-Bereich deinen Plan auf **plus** setzen lassen oder als Admin testen.
-3. Den Windows-Installer (`ApeX Setup … .exe`) aus dem GitHub-Release bzw. von der Seite **ApeX Bot → Download** holen. Steht dort „bald verfügbar“, ist der Build noch nicht fertig – dann kurz warten, bis die GitHub-Action durch ist.
+3. Den Installer aus dem GitHub-Release bzw. von der Seite **ApeX Bot → Download** holen: Windows (`.exe`, empfohlen), Linux (AppImage oder `.deb`) oder Mac (`.dmg`). Steht dort „bald verfügbar“, ist der Build noch nicht fertig – dann kurz warten, bis die GitHub-Action durch ist.
 
 ## SmartScreen (wichtig, normal)
 
@@ -20,6 +20,12 @@ Die App ist noch nicht mit einem gekauften Zertifikat signiert. Windows warnt of
 4. Nach der Installation: Wenn Windows die **Firewall** fragt, **Zugriff zulassen** (sonst findet die App den Server nicht).
 
 Falls Windows die Datei in Quarantäne schiebt: in den Einstellungen unter „Viren- und Bedrohungsschutz“ die Datei wiederherstellen und ApeX erlauben.
+
+## Linux (kurz)
+
+1. AppImage: `chmod +x ApeX-0.2.0-linux.AppImage` und dann die Datei starten. `.deb`: `sudo dpkg -i ApeX-0.2.0-linux.deb` (bei fehlenden Paketen `sudo apt-get install -f`).
+2. Danach derselbe Ablauf wie unten: Erklärung, Code/QR, in ApeX koppeln, Chat, Not-Aus, optional Vorschau.
+3. Not-Aus: rote Taste, `Esc` während der Steuerung, oder `Strg+Umschalt+Esc`.
 
 ## Kopplung
 

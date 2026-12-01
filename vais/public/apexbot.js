@@ -85,20 +85,20 @@ async function loadDownloads() {
   try {
     const data = await apiGet('/api/desktop/downloads');
     const items = [
-      { key: 'windows', title: 'Windows', hint: t('Empfohlen für deinen Test-PC. Installer (.exe).', 'Recommended for your test PC. Installer (.exe).') },
-      { key: 'mac', title: 'macOS', hint: t('Apple-Chip (arm64). Installer (.dmg).', 'Apple silicon (arm64). Installer (.dmg).') },
+      { key: 'windows', title: 'Windows', hint: t('Empfohlen. Installer (.exe).', 'Recommended. Installer (.exe).'), cta: t('Für Windows herunterladen', 'Download for Windows'), cls: 'ab-dl-win' },
+      { key: 'linux', title: 'Linux', hint: t('AppImage (x64). Nach dem Download: chmod +x, dann starten.', 'AppImage (x64). After download: chmod +x, then run.'), cta: t('Linux-AppImage herunterladen', 'Download Linux AppImage'), cls: 'ab-dl-linux' },
+      { key: 'linuxDeb', title: 'Linux (.deb)', hint: t('Debian/Ubuntu-Paket (x64).', 'Debian/Ubuntu package (x64).'), cta: t('Linux .deb herunterladen', 'Download Linux .deb'), cls: '' },
+      { key: 'mac', title: 'macOS', hint: t('Apple-Chip (arm64). Installer (.dmg).', 'Apple silicon (arm64). Installer (.dmg).'), cta: 'macOS', cls: '' },
     ];
-    box.innerHTML = items.map(({ key, title, hint }) => {
+    box.innerHTML = items.map(({ key, title, hint, cta, cls }) => {
       const d = data?.[key];
       if (d?.ok && d?.url) {
-        const win = key === 'windows';
-        const label = win ? t('Für Windows herunterladen', 'Download for Windows') : title;
-        return `<a class="ab-dl${win ? ' ab-dl-win' : ''}" href="${esc(d.url)}" rel="noopener"><b>${esc(label)}</b><small>${esc(d.name || hint)}</small></a>`;
+        return `<a class="ab-dl${cls ? ' ' + cls : ''}" href="${esc(d.url)}" rel="noopener"><b>${esc(cta || title)}</b><small>${esc(d.name || hint)}</small></a>`;
       }
       return `<div class="ab-dl soon"><b>${esc(title)}</b><small>${t('bald verfügbar', 'coming soon')} · ${esc(hint)}</small></div>`;
     }).join('');
   } catch {
-    box.innerHTML = `<div class="ab-dl soon"><b>Windows</b><small>${t('bald verfügbar', 'coming soon')}</small></div><div class="ab-dl soon"><b>macOS</b><small>${t('bald verfügbar', 'coming soon')}</small></div>`;
+    box.innerHTML = `<div class="ab-dl soon"><b>Windows</b><small>${t('bald verfügbar', 'coming soon')}</small></div><div class="ab-dl soon"><b>Linux</b><small>${t('bald verfügbar', 'coming soon')}</small></div><div class="ab-dl soon"><b>macOS</b><small>${t('bald verfügbar', 'coming soon')}</small></div>`;
   }
 }
 

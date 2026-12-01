@@ -194,20 +194,29 @@ export function resolveApproval(id, decision) {
 }
 
 // Downloads: öffentliche GitHub-Releases, 5 Minuten merken.
-// Wenn die API von Render aus nicht antwortet, die bekannte desktop-v0.1.0-Version zeigen.
+// Wenn die API von Render aus nicht antwortet, die bekannte desktop-v0.2.0-Version zeigen.
 const GH_RELEASES = 'https://api.github.com/repos/vertex-vais/vais/releases';
 const RELEASE_PAGE = 'https://github.com/vertex-vais/vais/releases';
-const FALLBACK_RELEASE = 'desktop-v0.1.0';
+const FALLBACK_RELEASE = 'desktop-v0.2.0';
+const assetUrl = (name) => `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/${name}`;
 const FALLBACK_DOWNLOADS = {
-  windows: { ok: true, url: `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/ApeX.Setup.0.1.0.exe`, name: 'ApeX.Setup.0.1.0.exe', version: FALLBACK_RELEASE },
-  mac: { ok: true, url: `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/ApeX-0.1.0-arm64.dmg`, name: 'ApeX-0.1.0-arm64.dmg', version: FALLBACK_RELEASE },
-  linux: { ok: false, label: 'bald verfügbar' },
+  windows: { ok: true, url: assetUrl('ApeX-Setup-0.2.0.exe'), name: 'ApeX-Setup-0.2.0.exe', version: FALLBACK_RELEASE },
+  mac: { ok: true, url: assetUrl('ApeX-0.2.0-arm64.dmg'), name: 'ApeX-0.2.0-arm64.dmg', version: FALLBACK_RELEASE },
+  linux: { ok: true, url: assetUrl('ApeX-0.2.0-linux.AppImage'), name: 'ApeX-0.2.0-linux.AppImage', version: FALLBACK_RELEASE },
+  linuxDeb: { ok: true, url: assetUrl('ApeX-0.2.0-linux.deb'), name: 'ApeX-0.2.0-linux.deb', version: FALLBACK_RELEASE },
   source: RELEASE_PAGE,
 };
+const cloneFallback = () => ({
+  ...FALLBACK_DOWNLOADS,
+  windows: { ...FALLBACK_DOWNLOADS.windows },
+  mac: { ...FALLBACK_DOWNLOADS.mac },
+  linux: { ...FALLBACK_DOWNLOADS.linux },
+  linuxDeb: { ...FALLBACK_DOWNLOADS.linuxDeb },
+});
 let downloadCache = { at: 0, data: null };
 export async function listDesktopDownloads(fetchImpl = fetch) {
   if (Date.now() - downloadCache.at < 5 * 60 * 1000 && downloadCache.data) return downloadCache.data;
-  const fallback = { ...FALLBACK_DOWNLOADS, windows: { ...FALLBACK_DOWNLOADS.windows }, mac: { ...FALLBACK_DOWNLOADS.mac }, linux: { ...FALLBACK_DOWNLOADS.linux } };
+  const fallback = cloneFallback();
   try {
     const res = await fetchImpl(GH_RELEASES, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'apex-desktop' }, signal: AbortSignal.timeout(8000) });
     if (!res.ok) { downloadCache = { at: Date.now(), data: fallback }; return fallback; }
@@ -224,7 +233,8 @@ export async function listDesktopDownloads(fetchImpl = fetch) {
     const data = {
       windows: pick(/\.exe$/i, fallback.windows),
       mac: pick(/\.dmg$/i, fallback.mac),
-      linux: pick(/\.(AppImage|deb)$/i, fallback.linux),
+      linux: pick(/\.AppImage$/i, fallback.linux),
+      linuxDeb: pick(/\.deb$/i, fallback.linuxDeb),
       source: RELEASE_PAGE,
     };
     downloadCache = { at: Date.now(), data };
@@ -234,6 +244,7 @@ export async function listDesktopDownloads(fetchImpl = fetch) {
     return fallback;
   }
 }
+
 export function resetDownloadCache() { downloadCache = { at: 0, data: null }; }
 
 export const desktop = Router();

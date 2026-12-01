@@ -3,6 +3,12 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 25, date: '2026-12-01',
+    items: [
+      ['💻', t('ApeX Bot auch für Linux', 'ApeX Bot for Linux too'), t('ApeX gibt es jetzt als AppImage und .deb für Linux – neben dem Windows-Installer (empfohlen) und Mac. Auf der ApeX-Bot-Seite liegen alle Downloads bereit.', 'ApeX is now available as an AppImage and .deb for Linux – alongside the Windows installer (recommended) and Mac. All downloads are on the ApeX Bot page.')],
+    ],
+  },
+  {
     id: 24, date: '2026-12-01',
     items: [
       ['🔑', t('Nur API oder Speicher', 'API only or cache'), t('Wenn du einen eigenen API-Key hast, kannst du wählen: „Nur API“ (Standard – gespeicherte Antworten werden nicht verwendet) oder „API + gespeicherte Antworten“. Allgemeine, gute Antworten werden trotzdem gespeichert, damit ApeX dazulernt.', 'If you have your own API key, you can choose “API only” (default – saved answers are not used) or “API + saved answers”. General, good answers are still saved so ApeX can keep learning.')],
