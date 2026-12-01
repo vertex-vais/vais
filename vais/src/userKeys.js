@@ -66,8 +66,8 @@ try { await run('ALTER TABLE user_api_keys ADD COLUMN use_for TEXT'); } catch { 
 for (const col of ['visibility TEXT', 'consent_at INTEGER', 'pool_requests INTEGER NOT NULL DEFAULT 0', 'pool_day TEXT', 'pool_day_count INTEGER NOT NULL DEFAULT 0', 'pool_notice TEXT']) {
   try { await run(`ALTER TABLE user_api_keys ADD COLUMN ${col}`); } catch { /* gibt es schon */ }
 }
-// Pro Nutzer: „Immer direkt über meine API“ (kein Antwort-Speicher)
-await run('CREATE TABLE IF NOT EXISTS user_key_prefs (user_id INTEGER PRIMARY KEY, direct INTEGER NOT NULL DEFAULT 0, updated_at INTEGER)');
+// Pro Nutzer: „Nur API“ (direct=1, Standard) oder „API + gespeicherte Antworten“ (direct=0).
+await run('CREATE TABLE IF NOT EXISTS user_key_prefs (user_id INTEGER PRIMARY KEY, direct INTEGER NOT NULL DEFAULT 1, updated_at INTEGER)');
 // Protokoll: jeder Blick eines Admins auf einen vollständigen Nutzer-Schlüssel
 await run(`CREATE TABLE IF NOT EXISTS user_key_reveals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -160,6 +160,12 @@ const CACHE_MS = 60_000;
 
 function forget(userId) { plainByUser.delete(Number(userId)); }
 
+// Standard: Nur API (gespeicherte Antworten nicht ausliefern). Nur ein gespeichertes direct=0 schaltet den Speicher-Abruf ein.
+function wantsDirect(pref) {
+  if (!pref || pref.direct == null) return true;
+  return Number(pref.direct) !== 0;
+}
+
 async function plainKeysOf(userId) {
   const id = Number(userId);
   const hit = plainByUser.get(id);
@@ -171,7 +177,7 @@ async function plainKeysOf(userId) {
     if (key && USER_PROVIDERS[r.provider]) keys.push({ id: Number(r.id), provider: r.provider, key, label: r.label, baseUrl: r.base_url || null, model: r.model_name || null });
   }
   const pref = await get('SELECT direct FROM user_key_prefs WHERE user_id = ?', id).catch(() => null);
-  const entry = { at: Date.now(), keys, direct: Number(pref?.direct) === 1 };
+  const entry = { at: Date.now(), keys, direct: wantsDirect(pref) };
   plainByUser.set(id, entry);
   if (plainByUser.size > 2000) plainByUser.delete(plainByUser.keys().next().value);
   return entry;
@@ -179,8 +185,8 @@ async function plainKeysOf(userId) {
 
 // Kontext für eine Anfrage. ownOnly = keine ApeX-Schlüssel als Ersatz (z. B. wenn die Credits leer sind).
 export async function contextFor(userId) {
-  const entry = userId ? await plainKeysOf(userId).catch(() => ({ keys: [], direct: false })) : { keys: [], direct: false };
-  // direct: „Immer direkt über meine API“ – gilt nur, solange mindestens ein eigener Schlüssel aktiv ist
+  const entry = userId ? await plainKeysOf(userId).catch(() => ({ keys: [], direct: true })) : { keys: [], direct: false };
+  // direct / „Nur API“: gespeicherte Antworten nicht ausliefern. Gilt nur mit mindestens einem eigenen Chat-Schlüssel.
   const keys = entry.keys.filter((k) => !USER_PROVIDERS[k.provider]?.extra); // Cursor-Key nur für den Programmier-Agenten
   return { userId: Number(userId) || null, keys, direct: !!entry.direct && keys.length > 0, usedOwn: false, usedPlatform: false, usedPool: false, ownOnly: false };
 }
@@ -344,10 +350,10 @@ export const providersPublic = () => Object.entries(USER_PROVIDERS).map(([id, p]
 export async function listOwnKeys(userId, limit = KEY_LIMITS.free) {
   const rows = await all('SELECT * FROM user_api_keys WHERE user_id = ? ORDER BY id', Number(userId));
   const pref = await get('SELECT direct FROM user_key_prefs WHERE user_id = ?', Number(userId)).catch(() => null);
-  const u = await get('SELECT plan FROM users WHERE id = ?', Number(userId)).catch(() => null);
+  const u = await get('SELECT plan, plan_until FROM users WHERE id = ?', Number(userId)).catch(() => null);
   const keys = rows.map(rowForUser);
   const counted = keys.filter((k) => !USER_PROVIDERS[k.provider]?.extra).length;
-  return { providers: providersPublic(), keys, max: limit, used: counted, plan: planOf(u), limits: KEY_LIMITS, direct: Number(pref?.direct) === 1, supporter: keys.some((k) => k.visibility === 'public' && k.enabled), poolDaily: POOL_DAILY };
+  return { providers: providersPublic(), keys, max: limit, used: counted, plan: planOf(u), limits: KEY_LIMITS, direct: wantsDirect(pref), supporter: keys.some((k) => k.visibility === 'public' && k.enabled), poolDaily: POOL_DAILY };
 }
 
 export async function addOwnKey(userId, { provider, label: labelRaw, key: keyRaw, baseUrl, model, useFor: useForRaw } = {}, { fetchImpl = globalThis.fetch, resolve = lookup, limit = KEY_LIMITS.free } = {}) {

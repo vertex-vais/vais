@@ -3729,6 +3729,7 @@ async function loadProfile() {
     countInstr();
     $('#set-memory-on').checked = profileData.memoryOn;
     $('#set-plan-on').checked = profileData.planFirst !== false;
+    if ($('#set-train-on')) $('#set-train-on').checked = profileData.trainOn !== false;
     renderMemories();
   } catch { /* offline */ }
 }
@@ -3762,6 +3763,15 @@ $('#set-memory-on')?.addEventListener('change', async (e) => {
 });
 $('#set-plan-on')?.addEventListener('change', async (e) => {
   try { await post('/api/chat/profile', { planFirst: e.target.checked }); } catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
+});
+$('#set-train-on')?.addEventListener('change', async (e) => {
+  try {
+    await post('/api/chat/profile', { trainOn: e.target.checked });
+    if (profileData) profileData.trainOn = e.target.checked;
+    toast(e.target.checked
+      ? t('Allgemeine Antworten dürfen wieder zum Lernen gespeichert werden.', 'General answers may be saved for learning again.')
+      : t('Von dir wird nichts mehr im Antwort-Speicher gespeichert.', 'Nothing from you is stored in the answer cache anymore.'));
+  } catch (err) { toast(err.message); e.target.checked = !e.target.checked; }
 });
 $('#set-memories')?.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-mem]');
@@ -3953,8 +3963,10 @@ function paintOwnKeys(data) {
   }
   $('#set-ownkeys-supporter').hidden = !data.supporter;
   const chatKeys = keys.filter((k) => k.provider !== 'cursor');
-  $('#set-ownkey-direct-row').hidden = !chatKeys.length;
-  $('#set-ownkey-direct').checked = !!data.direct;
+  const directRow = $('#set-ownkey-direct-row');
+  if (directRow) directRow.hidden = !chatKeys.length;
+  const mode = data.direct !== false ? 'direct' : 'cache';
+  for (const r of document.querySelectorAll('input[name="set-api-mode"]')) r.checked = r.value === mode;
   const ago = (ts) => new Date(ts).toLocaleString(LOCALE, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   $('#set-ownkeys').innerHTML = keys.length ? keys.map((k) => {
     const st = OWN_STATE[k.adminDisabled ? 'admin' : !k.enabled ? 'off' : k.status] ?? OWN_STATE.ok;
@@ -4020,11 +4032,19 @@ $('#set-ownkeys')?.addEventListener('change', (e) => {
   const c = e.target.closest('[data-ok-consent]');
   if (c) $(`[data-ok-share="${c.dataset.okConsent}"]`).disabled = !c.checked;
 });
-$('#set-ownkey-direct')?.addEventListener('change', async (e) => {
+$('#set-ownkey-direct-row')?.addEventListener('change', async (e) => {
+  const radio = e.target.closest('input[name="set-api-mode"]');
+  if (!radio) return;
+  const direct = radio.value === 'direct';
   try {
-    paintOwnKeys(await post('/api/own-keys/direct', { direct: e.target.checked }));
-    toast(e.target.checked ? t('Ab jetzt alles direkt über deine API – ohne gespeicherte Antworten.', 'From now on everything goes directly via your API – no saved answers.') : t('Antwort-Speicher ist wieder an.', 'Answer cache is on again.'));
-  } catch (err) { e.target.checked = !e.target.checked; toast(err.message); }
+    paintOwnKeys(await post('/api/own-keys/direct', { direct }));
+    toast(direct
+      ? t('Nur API: gespeicherte Antworten werden nicht verwendet.', 'API only: saved answers will not be used.')
+      : t('API + gespeicherte Antworten ist an.', 'API + saved answers is on.'));
+  } catch (err) {
+    for (const r of document.querySelectorAll('input[name="set-api-mode"]')) r.checked = r.value === (direct ? 'cache' : 'direct');
+    toast(err.message);
+  }
 });
 $('#set-ownkeys-count')?.addEventListener('click', (e) => {
   if (!e.target.closest('[data-ok-premium]')) return;

@@ -382,6 +382,23 @@ $('#safety-on').addEventListener('change', async (e) => {
 });
 
 // ── Nutzer ────────────────────────────────────────────────────────
+const PLAN_LABEL = { free: 'Free', plus: 'Plus', pro: 'Pro', ultra: 'Ultra' };
+const planLabel = (p) => PLAN_LABEL[p] || 'Free';
+const planUntilYmd = (ms) => (ms ? new Date(ms).toLocaleDateString('en-CA', { timeZone: 'Europe/Berlin' }) : '');
+function planStatus(u) {
+  const granted = u.grantedPlan || u.plan || 'free';
+  const effective = u.plan || 'free';
+  if (u.planExpired && granted !== 'free') {
+    return t(`${planLabel(granted)} abgelaufen · jetzt Free`, `${planLabel(granted)} expired · now Free`);
+  }
+  if (effective === 'free') return 'Free';
+  if (u.planUntil) {
+    const day = new Date(u.planUntil).toLocaleDateString(LOCALE, { timeZone: 'Europe/Berlin' });
+    return `${planLabel(effective)} ${t('bis', 'until')} ${day}`;
+  }
+  return planLabel(effective);
+}
+
 let qTimer;
 async function loadUsers() {
   try {
@@ -396,9 +413,17 @@ async function loadUsers() {
           <span class="adm-user"><b>${esc(u.email)}</b>
             <small>${t('seit', 'since')} ${new Date(u.created).toLocaleDateString(LOCALE)} · ${num(u.chats)} Chats${u.lastActive ? ` · ${t('aktiv', 'active')} ${when(u.lastActive)}` : ''}${u.verified ? '' : ` · ${t('nicht bestätigt', 'not verified')}`}</small></span>
           ${u.mod ? '<span class="adm-pill mod">Mod</span>' : ''}
-          ${role === 'admin' ? `<label class="adm-plan"><span>Plan</span><select data-plan-user="${u.id}">${['free','plus','pro','ultra'].map((p) => `<option value="${p}" ${((u.plan || 'free') === p) ? 'selected' : ''}>${p}</option>`).join('')}</select></label>` : ''}
           ${u.admin ? '<span class="adm-pill">Admin</span>' : `${role === 'admin' ? `<button class="adm-btn small" data-role="${u.id}" data-to="${u.mod ? '' : 'mod'}" data-email="${esc(u.email)}">${u.mod ? t('Mod entziehen', 'Remove mod') : t('Zum Mod machen', 'Make mod')}</button>` : ''}${u.mod && role !== 'admin' ? '' : `<button class="adm-btn small${u.blocked ? '' : ' danger'}" data-block="${u.id}" data-to="${u.blocked ? '0' : '1'}" data-email="${esc(u.email)}">${u.blocked ? t('Entsperren', 'Unblock') : t('Sperren', 'Block')}</button>`}`}
         </div>
+        ${role === 'admin' ? `<div class="adm-abo">
+          <div class="adm-abo-now"><b>${t('Abo', 'Plan')}</b> <span>${esc(planStatus(u))}</span></div>
+          <div class="adm-abo-edit">
+            <select class="adm-input" data-abo-plan="${u.id}" aria-label="${t('Abo', 'Plan')}">${['free','plus','pro','ultra'].map((p) => `<option value="${p}" ${((u.grantedPlan || u.plan || 'free') === p) ? 'selected' : ''}>${planLabel(p)}</option>`).join('')}</select>
+            <input class="adm-input" type="date" data-abo-until="${u.id}" value="${planUntilYmd(u.planUntil)}" aria-label="${t('Enddatum (optional)', 'End date (optional)')}" title="${t('Enddatum, optional', 'End date, optional')}">
+            <button type="button" class="adm-btn small" data-abo-give="${u.id}" data-email="${esc(u.email)}">${t('Abo geben', 'Grant plan')}</button>
+            ${(u.grantedPlan && u.grantedPlan !== 'free') || (u.plan && u.plan !== 'free') || u.planExpired ? `<button type="button" class="adm-btn small danger" data-abo-take="${u.id}" data-email="${esc(u.email)}">${t('Abo wegnehmen', 'Remove plan')}</button>` : ''}
+          </div>
+        </div>` : ''}
         <div class="adm-use">
           <span class="adm-bar${u.percent >= 100 ? ' full' : ''}"><i style="width:${u.unlimited ? 0 : u.percent}%"></i></span>
           <span class="adm-use-text">${u.unlimited ? '∞' : `${u.percent} %`} · ${esc(limitText)}</span>
@@ -412,13 +437,35 @@ async function loadUsers() {
   }
 }
 $('#user-q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(loadUsers, 250); });
-$('#users').addEventListener('change', async (e) => {
-  const sel = e.target.closest('[data-plan-user]');
-  if (!sel) return;
-  try { await api('plan', { userId: Number(sel.dataset.planUser), plan: sel.value }); toast(t('Plan gespeichert ✓', 'Plan saved ✓')); }
-  catch (err) { toast(err.message); loadUsers(); }
-});
 $('#users').addEventListener('click', async (e) => {
+  const give = e.target.closest('[data-abo-give]');
+  if (give) {
+    const id = Number(give.dataset.aboGive);
+    const li = give.closest('[data-user]');
+    const plan = li.querySelector('[data-abo-plan]')?.value || 'free';
+    const until = li.querySelector('[data-abo-until]')?.value || null;
+    const email = give.dataset.email || '';
+    if (plan === 'free') {
+      if (!confirm(t(`Abo von ${email} wegnehmen? Der Plan wird Free.`, `Remove the plan from ${email}? The plan will be Free.`))) return;
+    }
+    try {
+      await api('plan', { userId: id, plan, until: plan === 'free' ? null : until });
+      toast(plan === 'free' ? t('Abo weggenommen.', 'Plan removed.') : t(`Abo gesetzt: ${planLabel(plan)}${until ? ` ${t('bis', 'until')} ${until}` : ''}.`, `Plan set: ${planLabel(plan)}${until ? ` ${t('until', 'until')} ${until}` : ''}.`));
+      loadUsers();
+    } catch (err) { toast(err.message); }
+    return;
+  }
+  const take = e.target.closest('[data-abo-take]');
+  if (take) {
+    const email = take.dataset.email || '';
+    if (!confirm(t(`Abo von ${email} wegnehmen? Der Plan wird Free.`, `Remove the plan from ${email}? The plan will be Free.`))) return;
+    try {
+      await api('plan', { userId: Number(take.dataset.aboTake), plan: 'free' });
+      toast(t('Abo weggenommen.', 'Plan removed.'));
+      loadUsers();
+    } catch (err) { toast(err.message); }
+    return;
+  }
   const roleBtn = e.target.closest('[data-role]');
   if (roleBtn) {
     const make = roleBtn.dataset.to === 'mod';

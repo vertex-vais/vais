@@ -1,5 +1,5 @@
 // Eigene API-Keys: Grenze pro Plan (Cursor-Key extra), privat/öffentlich (Pool für alle) mit Fairness und
-// Abschalten bei Fehlern, sowie „Immer direkt über meine API“ (kein Antwort-Speicher, end-to-end).
+// Abschalten bei Fehlern, sowie „Nur API“ / „API + gespeicherte Antworten“ und Training-Schalter.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -154,7 +154,7 @@ test('Pool-Fallback: voll → ApeX-Key und Pause; abgelehnt → automatisch priv
   } finally { globalThis.fetch = orig; uk.resetOwnKeyState(); }
 });
 
-// ── End-to-end: „Immer direkt über meine API“ umgeht den Antwort-Speicher ─────
+// ── End-to-end: „Nur API“ liest den Speicher nicht, speichert aber weiter ─────
 const PORT = String(7300 + Math.floor(Math.random() * 400));
 const BASE = `http://localhost:${PORT}`;
 const E2E_DB = join(mkdtempSync(join(tmpdir(), 'apex-pool-e2e-')), 'e.db');
@@ -201,10 +201,11 @@ async function askChat(c, text) {
   return { text: lines.map((l) => l.t ?? '').join(''), cached: lines.some((l) => l.cached), faq: lines.some((l) => l.faq) };
 }
 
-test('Direkt-Modus: liest nicht aus dem Antwort-Speicher und schreibt nichts hinein; aus → wieder Speicher', async () => {
+test('Nur API: liest nicht aus dem Speicher, speichert allgemeine Antworten trotzdem; Training aus legt nichts ab', async () => {
   const a = await signUp('normal@example.com');
   const b = await signUp('direkt@example.com');
   const c = await signUp('dritte@example.com');
+  const d = await signUp('training-aus@example.com');
   assert.equal((await askChat(a, 'Was ist ein Regenbogen?')).cached, false);
   assert.equal((await askChat(c, 'Was ist ein Regenbogen?')).cached, true, 'normal: zweites Mal aus dem Speicher');
   // B bekommt einen eigenen Key (direkt in die Datenbank, damit kein echter Anbieter gefragt wird)
@@ -214,20 +215,25 @@ test('Direkt-Modus: liest nicht aus dem Antwort-Speicher und schreibt nichts hin
   const uid = Number((await ext.execute({ sql: 'SELECT id FROM users WHERE email = ?', args: ['direkt@example.com'] })).rows[0].id);
   await ext.execute({ sql: `INSERT INTO user_api_keys (user_id, provider, label, secret, key_hash, last4, enabled, admin_disabled, status, requests, created_at) VALUES (?, 'groq', 'Test', ?, 'h', 'abcd', 1, 0, 'ok', 0, ?)`, args: [uid, encryptSecret('gsk_e2e_key_1234567890abcd'), Date.now()] });
   ext.close();
-  const on = await b.json('/api/own-keys/direct', { direct: true });
-  assert.equal(on.status, 200);
-  assert.equal(on.data.direct, true);
-  assert.equal(on.data.used, 1);
-  assert.equal(on.data.max, 2);
+  const listed = await b.json('/api/own-keys');
+  assert.equal(listed.status, 200);
+  assert.equal(listed.data.direct, true, 'Standard ist Nur API');
+  assert.equal(listed.data.used, 1);
   const direct = await askChat(b, 'Was ist ein Regenbogen?');
-  assert.equal(direct.cached, false, 'Direkt-Modus: nicht aus dem Speicher');
+  assert.equal(direct.cached, false, 'Nur API: nicht aus dem Speicher');
   assert.equal((await askChat(b, 'Was ist eine Galaxie?')).cached, false);
-  assert.equal((await askChat(c, 'Was ist eine Galaxie?')).cached, false, 'Direkt-Modus hat nichts gespeichert');
-  // Live-Werkzeuge bleiben im Direkt-Modus sofort
+  assert.equal((await askChat(c, 'Was ist eine Galaxie?')).cached, true, 'Nur API speichert allgemeine Antworten trotzdem');
+  // Live-Werkzeuge bleiben sofort
   assert.match((await askChat(b, 'Was ist 12*7?')).text, /\*\*84\*\*/);
-  // Smalltalk-Vorlagen und Wissenssammlung: im Direkt-Modus nicht
-  assert.equal((await askChat(b, 'Was kostet ApeX Premium?')).faq, false);
   const off = await b.json('/api/own-keys/direct', { direct: false });
   assert.equal(off.data.direct, false);
-  assert.equal((await askChat(b, 'Was ist ein Regenbogen?')).cached, true, 'aus → wieder aus dem Speicher');
+  assert.equal((await askChat(b, 'Was ist ein Regenbogen?')).cached, true, 'API + Speicher: wieder aus dem Speicher');
+
+  const prof = await d.json('/api/chat/profile');
+  assert.equal(prof.status, 200);
+  assert.equal(prof.data.trainOn, true);
+  assert.equal((await d.json('/api/chat/profile', { trainOn: false })).status, 200);
+  assert.equal((await d.json('/api/chat/profile')).data.trainOn, false);
+  assert.equal((await askChat(d, 'Was ist ein Neutronenstern?')).cached, false);
+  assert.equal((await askChat(c, 'Was ist ein Neutronenstern?')).cached, false, 'Training aus: nichts gespeichert');
 });

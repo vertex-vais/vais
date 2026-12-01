@@ -6,7 +6,7 @@ import { get, run, all, getSetting, setSetting, logEvent } from './db.js';
 import { t } from './i18n.js';
 import { currentUser, HttpError, wrap, errorHandler } from './auth.js';
 import { isAdmin, isStaff, inTestMode, isUnlimited, ADMIN_EMAILS } from './config.js';
-import { normalizePlan, planOf } from './plans.js';
+import { normalizePlan, planOf, grantedPlanOf, planUntilOf, planExpired, endOfDayBerlin } from './plans.js';
 import { notifyUser } from './push.js';
 import { describeModel, listModels, demoMode, keyRuntime, forgetModelCache, recentProviderErrors } from './models.js';
 import { limitSettings, saveLimitSettings, LIMIT_FIELDS, costSettings, saveCostSettings, COST_FIELDS, usageMap, resetUsage, scaled } from './limits.js';
@@ -227,13 +227,14 @@ admin.post('/reports/act', wrap(async (req, res) => {
 admin.get('/users', wrap(async (req, res) => {
   const q = String(req.query.q ?? '').trim().toLowerCase().slice(0, 100);
   const [L, used] = await Promise.all([limitSettings(), usageMap()]);
-  const rows = await all(`SELECT u.id, u.email, u.verified, u.blocked, u.created_at, u.daily_limit, u.role, u.test_mode, u.plan,
+  const rows = await all(`SELECT u.id, u.email, u.verified, u.blocked, u.created_at, u.daily_limit, u.role, u.test_mode, u.plan, u.plan_until,
       (SELECT COUNT(*) FROM chats c WHERE c.user_id = u.id) AS chats,
       (SELECT MAX(COALESCE(c.updated_at, c.created_at)) FROM chats c WHERE c.user_id = u.id) AS last_active
     FROM users u ${q ? 'WHERE u.email LIKE ?' : ''} ORDER BY u.created_at DESC LIMIT 100`, ...(q ? [`%${q.replace(/[%_]/g, '')}%`] : []));
   res.json({
     users: rows.map((u) => ({
-      id: Number(u.id), email: u.email, verified: !!u.verified, blocked: !!u.blocked, admin: ADMIN_EMAILS.includes(u.email), mod: u.role === 'mod' && !ADMIN_EMAILS.includes(u.email), plan: planOf(u),
+      id: Number(u.id), email: u.email, verified: !!u.verified, blocked: !!u.blocked, admin: ADMIN_EMAILS.includes(u.email), mod: u.role === 'mod' && !ADMIN_EMAILS.includes(u.email),
+      plan: planOf(u), grantedPlan: grantedPlanOf(u), planUntil: planUntilOf(u), planExpired: planExpired(u),
       created: Number(u.created_at), chats: Number(u.chats), lastActive: u.last_active ? Number(u.last_active) : null,
       ...(() => {
         const own = u.daily_limit === null || u.daily_limit === undefined ? null : Number(u.daily_limit);
@@ -427,11 +428,29 @@ admin.get('/feedback', wrap(async (req, res) => {
 admin.post('/plan', adminOnly, wrap(async (req, res) => {
   const id = Number(req.body?.userId);
   const plan = normalizePlan(req.body?.plan);
-  const user = Number.isInteger(id) ? await get('SELECT id, email, plan FROM users WHERE id = ?', id) : null;
+  const user = Number.isInteger(id) ? await get('SELECT id, email, plan, plan_until FROM users WHERE id = ?', id) : null;
   if (!user) throw new HttpError(404, t('Nutzer nicht gefunden.', 'User not found.'));
-  await run('UPDATE users SET plan = ? WHERE id = ?', plan, user.id);
-  await logEvent('admin', null, `Plan von ${user.email}: ${planOf(user)} → ${plan}`);
-  res.json({ ok: true, plan });
+  let until = null;
+  if (plan !== 'free') {
+    const raw = req.body?.until ?? req.body?.planUntil ?? null;
+    if (raw !== null && raw !== undefined && raw !== '') {
+      if (typeof raw === 'number' || (/^\d+$/.test(String(raw)) && Number(raw) > 1e11)) {
+        until = Number(raw);
+        if (!Number.isFinite(until) || until <= 0) until = null;
+      } else {
+        until = endOfDayBerlin(raw);
+        if (until == null) throw new HttpError(400, t('Bitte ein gültiges Enddatum angeben (JJJJ-MM-TT).', 'Please enter a valid end date (YYYY-MM-DD).'));
+      }
+    }
+  }
+  const fromGranted = grantedPlanOf(user);
+  const fromUntil = planUntilOf(user);
+  await run('UPDATE users SET plan = ?, plan_until = ? WHERE id = ?', plan, until, user.id);
+  const untilTxt = until ? ` bis ${new Date(until).toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin' })}` : (plan === 'free' ? '' : ' ohne Enddatum');
+  const fromTxt = fromUntil ? ` (bis Datum)` : '';
+  const action = plan === 'free' ? 'entzogen' : 'gegeben';
+  await logEvent('admin', null, `Abo ${action}: ${user.email} ${fromGranted}${fromTxt} → ${plan}${untilTxt}`);
+  res.json({ ok: true, plan, grantedPlan: plan, planUntil: until, expired: false });
 }));
 
 admin.post('/role', adminOnly, wrap(async (req, res) => {

@@ -426,23 +426,24 @@ chat.post('/stream', wrap(async (req, res) => {
   const attached = (Array.isArray(display?.attachments) && display.attachments.length > 0) || plain(clean.at(-1)).trim() !== String(lastText).trim();
   const qLang = detectLang(lastText, lang());
   const apexPlain = model === 'agent' && !quick && !hasImages && !attached && row.mode !== 'life';
-  // „Immer direkt über meine API“ (eigene Schlüssel): keine gespeicherten oder vorgefertigten Antworten –
-  // weder Antwort-Speicher noch Admin-FAQ, Wissenssammlung oder Smalltalk-Vorlagen. Live-Werkzeuge (Rechner, Wetter …) bleiben.
+  // „Nur API“ (eigene Schlüssel, Standard): gespeicherte Antworten nicht ausliefern.
+  // Allgemeine, gute Antworten werden trotzdem gespeichert, wenn „Daten zum Training nutzen“ an ist.
+  // Live-Werkzeuge, Smalltalk, FAQ und Wissenssammlung bleiben (kein Antwort-Speicher).
   const direct = !!currentKeyContext()?.direct;
-  const local = apexPlain && !direct ? smallTalkReply(lastText, qLang, { first: firstTurn }) : null;
+  const local = apexPlain ? smallTalkReply(lastText, qLang, { first: firstTurn }) : null;
   // Werkzeuge ohne KI: Rechnen, Einheiten, Währungen, Wetter, QR-Code, Datum/Uhrzeit → sofort, ohne Credits
   const instantKind = apexPlain && !local ? detectInstant(lastText)?.tool ?? null : null;
   const instantP = instantKind ? instantAnswer(lastText, ['de', 'en'].includes(lang()) ? lang() : qLang).catch(() => null) : Promise.resolve(null);
-  const kbHit = apexPlain && !direct && !local && !instantKind && !req.body?.fresh ? knowledgeAnswer(lastText, qLang) : null;
-  const cacheRule = apexPlain && !direct && !local && !kbHit && !instantKind
+  const kbHit = apexPlain && !local && !instantKind && !req.body?.fresh ? knowledgeAnswer(lastText, qLang) : null;
+  const cacheRule = apexPlain && !local && !kbHit && !instantKind
     ? cacheEligible(lastText, { history: firstTurn ? 0 : userTurns - 1, attachments: attached, images: hasImages, mode: row.mode })
     : { ok: false };
   // Kurze Nachrichten: keine Prüf- oder FAQ-Runde vor dem Modell. Sonst läuft das parallel.
   const safetyP = (quick || trivial || local || (instantKind && instantKind !== 'qr')) ? Promise.resolve(null) : checkText(lastText, row.modality === 'image' ? 'image' : 'prompt');
-  const faqP = quick || direct || req.body?.fresh || !['direct', 'agent'].includes(row.mode) || row.modality === 'image' || hasImages ? Promise.resolve(null) : faqMatch(lastText).catch(() => null);
+  const faqP = quick || req.body?.fresh || !['direct', 'agent'].includes(row.mode) || row.modality === 'image' || hasImages ? Promise.resolve(null) : faqMatch(lastText).catch(() => null);
   const personalP = personalFor(req.user.id);
-  // Eigene Anweisungen verändern die Antwort → dann nie aus dem Speicher
-  const cacheP = cacheRule.ok && !req.body?.fresh
+  // Eigene Anweisungen verändern die Antwort → dann nie aus dem Speicher. „Nur API“ liest den Speicher nicht.
+  const cacheP = cacheRule.ok && !direct && !req.body?.fresh
     ? personalP.then((p) => (String(p?.instructions ?? '').trim() ? null : cacheLookup(lastText, qLang))).catch(() => null)
     : Promise.resolve(null);
   const blocked = await safetyP;
@@ -781,7 +782,8 @@ chat.post('/stream', wrap(async (req, res) => {
       out(`${JSON.stringify({ usage: { cost, left: now.left, limit: now.limit, ownKey: ownFree() || undefined } })}\n`);
     } else if (ownFree()) out(`${JSON.stringify({ usage: { cost: 0, ownKey: true } })}\n`);
     // Antwort-Speicher: allgemeine Wissensfrage gut beantwortet → für das nächste Mal merken
-    if (cacheRule.ok && !direct && model === 'agent' && text && !row.incognito && !controller.signal.aborted && !String(personal.instructions ?? '').trim()
+    const mayTrain = personal.trainOn !== false;
+    if (cacheRule.ok && mayTrain && model === 'agent' && text && !row.incognito && !controller.signal.aborted && !String(personal.instructions ?? '').trim()
       && cacheStorable(text, { fallback, images: images.length, reaction, work, knowledge: !!kbContext }) && !mentionsMemory(text, personal, lastText)) {
       qaId = await cacheStore(lastText, qLang, text, { ttl: cacheRule.ttl, web: !!(work.searches || work.reads || work.deep || sources.size), sources: [...sources.values()] }).catch((e) => { console.error('Antwort-Speicher:', e.message); return null; });
     } else if (cacheRule.ok) cacheCount('skipped');
