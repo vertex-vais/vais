@@ -5,6 +5,7 @@ import { all, get, run } from './db.js';
 import { t } from './i18n.js';
 import { sendToDevice, deviceOnline, waitApproval, resolveApproval } from './desktop.js';
 import { scrubAnswer } from './secrecy.js';
+import { runWithUserKeys, hasOwnKeys } from './userKeys.js';
 
 const running = new Set();
 const pendingResults = new Map(); // actionId → { resolve, timer }
@@ -101,7 +102,7 @@ export async function kickQueue(deviceId) {
     const task = String(job.text).slice(0, 200);
     sendToDevice(id, { type: 'status', status: 'thinking', task });
     sendToDevice(id, { type: 'control.begin', task });
-    const text = await runTurn(device, job);
+    const text = await runWithUserKeys(job.user_id, () => runTurn(device, job));
     const guarded = scrubAnswer(text || t('Fertig.', 'Done.'));
     if (!(await get("SELECT id FROM desktop_queue WHERE id = ? AND status = 'cancelled'", job.id))) {
       await addMessage({ deviceId: id, userId: job.user_id, role: 'assistant', text: guarded });
@@ -204,7 +205,7 @@ async function runTurn(device, job) {
   try {
     const models = await import('./models.js');
     complete = models.completeBest;
-    if (models.demoMode && process.env.APEX_BOT_FORCE_MODEL !== '1') {
+    if (models.demoMode && process.env.APEX_BOT_FORCE_MODEL !== '1' && !hasOwnKeys() && !models.hasProvider('openai')) {
       return t(
         'Ich habe deine Nachricht bekommen. Sobald ApeX eingerichtet ist, arbeite ich damit auf deinem PC – mit Rückfrage vor jeder Aktion, außer du stellst das um. Du kannst mich jederzeit mit dem roten Knopf oder Esc stoppen.',
         'I received your message. Once ApeX is set up I will work with it on your PC – asking before each action unless you change that. You can stop me at any time with the red button or Esc.',

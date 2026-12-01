@@ -193,41 +193,45 @@ export function resolveApproval(id, decision) {
   return true;
 }
 
-// Downloads: öffentliche GitHub-Releases, 5 Minuten merken. Fehlt ein Installer → „bald verfügbar“.
+// Downloads: öffentliche GitHub-Releases, 5 Minuten merken.
+// Wenn die API von Render aus nicht antwortet, die bekannte desktop-v0.1.0-Version zeigen.
 const GH_RELEASES = 'https://api.github.com/repos/vertex-vais/vais/releases';
+const RELEASE_PAGE = 'https://github.com/vertex-vais/vais/releases';
+const FALLBACK_RELEASE = 'desktop-v0.1.0';
+const FALLBACK_DOWNLOADS = {
+  windows: { ok: true, url: `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/ApeX.Setup.0.1.0.exe`, name: 'ApeX.Setup.0.1.0.exe', version: FALLBACK_RELEASE },
+  mac: { ok: true, url: `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/ApeX-0.1.0-arm64.dmg`, name: 'ApeX-0.1.0-arm64.dmg', version: FALLBACK_RELEASE },
+  linux: { ok: false, label: 'bald verfügbar' },
+  source: RELEASE_PAGE,
+};
 let downloadCache = { at: 0, data: null };
 export async function listDesktopDownloads(fetchImpl = fetch) {
   if (Date.now() - downloadCache.at < 5 * 60 * 1000 && downloadCache.data) return downloadCache.data;
-  const empty = {
-    windows: { ok: false, label: 'bald verfügbar' },
-    mac: { ok: false, label: 'bald verfügbar' },
-    linux: { ok: false, label: 'bald verfügbar' },
-    source: 'https://github.com/vertex-vais/vais/releases',
-  };
+  const fallback = { ...FALLBACK_DOWNLOADS, windows: { ...FALLBACK_DOWNLOADS.windows }, mac: { ...FALLBACK_DOWNLOADS.mac }, linux: { ...FALLBACK_DOWNLOADS.linux } };
   try {
     const res = await fetchImpl(GH_RELEASES, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'apex-desktop' }, signal: AbortSignal.timeout(8000) });
-    if (!res.ok) { downloadCache = { at: Date.now(), data: empty }; return empty; }
+    if (!res.ok) { downloadCache = { at: Date.now(), data: fallback }; return fallback; }
     const releases = await res.json();
-    const pick = (re) => {
+    const pick = (re, fb) => {
       for (const rel of Array.isArray(releases) ? releases : []) {
         const asset = (rel.assets ?? []).find((a) => re.test(a.name));
         if (asset?.browser_download_url) {
           return { ok: true, url: asset.browser_download_url, name: asset.name, size: Number(asset.size) || 0, version: rel.tag_name || rel.name || '' };
         }
       }
-      return { ok: false, label: 'bald verfügbar' };
+      return fb;
     };
     const data = {
-      windows: pick(/\.exe$/i),
-      mac: pick(/\.dmg$/i),
-      linux: pick(/\.(AppImage|deb)$/i),
-      source: 'https://github.com/vertex-vais/vais/releases',
+      windows: pick(/\.exe$/i, fallback.windows),
+      mac: pick(/\.dmg$/i, fallback.mac),
+      linux: pick(/\.(AppImage|deb)$/i, fallback.linux),
+      source: RELEASE_PAGE,
     };
     downloadCache = { at: Date.now(), data };
     return data;
   } catch {
-    downloadCache = { at: Date.now(), data: empty };
-    return empty;
+    downloadCache = { at: Date.now(), data: fallback };
+    return fallback;
   }
 }
 export function resetDownloadCache() { downloadCache = { at: 0, data: null }; }

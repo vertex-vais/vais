@@ -22,6 +22,7 @@ import { planOf as planOfUser, KEY_LIMITS as PLAN_KEY_LIMITS } from './plans.js'
 
 export const USER_PROVIDERS = {
   groq: { label: 'Groq', hint: 'console.groq.com/keys' },
+  openai: { label: 'OpenAI', hint: 'platform.openai.com/api-keys' },
   openrouter: { label: 'OpenRouter', hint: 'openrouter.ai/keys' },
   gemini: { label: 'Google AI Studio (Gemini)', hint: 'aistudio.google.com/apikey' },
   mistral: { label: 'Mistral', hint: 'console.mistral.ai/api-keys' },
@@ -195,6 +196,11 @@ export async function ownCursorKey(userId) {
 export function withUserKeys(req, res, next) {
   if (!req.user?.id) return next();
   contextFor(req.user.id).then((ctx) => userKeyStore.run(ctx, () => next()), () => next());
+}
+// Für Arbeit nach der HTTP-Antwort (z. B. ApeX-Bot-Warteschlange)
+export async function runWithUserKeys(userId, fn) {
+  const ctx = await contextFor(userId);
+  return userKeyStore.run(ctx, fn);
 }
 
 // Eigene Schlüssel eines Anbieters, die gerade nicht pausiert sind

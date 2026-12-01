@@ -50,7 +50,7 @@ test('Eine Liste für alle Anbieter: gespeichert + Render, nur maskiert, mit Ver
   const dump = JSON.stringify(data);
   for (const secret of [OLD_GROQ, OLD_OR, process.env.GROQ_API_KEY]) assert.ok(!dump.includes(secret));
   const ids = data.providers.map((p) => p.id);
-  for (const id of ['cursor', 'groq', 'openrouter', 'gemini', 'cerebras', 'mistral', 'nvidia', 'custom', 'github']) assert.ok(ids.includes(id), id);
+  for (const id of ['cursor', 'groq', 'openai', 'openrouter', 'gemini', 'cerebras', 'mistral', 'nvidia', 'custom', 'github']) assert.ok(ids.includes(id), id);
   assert.equal(data.providers.find((p) => p.id === 'nvidia').adminOnly, true);
   const gh = data.providers.find((p) => p.id === 'github');
   assert.equal(gh.retired, true);

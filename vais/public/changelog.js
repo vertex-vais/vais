@@ -3,6 +3,18 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 23, date: '2026-12-01',
+    items: [
+      ['💻', t('ApeX Bot übersichtlicher', 'ApeX Bot clearer'), t('Die ApeX-Bot-Seite ist jetzt in Karten aufgeteilt (Download, PC verbinden, Chat, Sicherheit) – und die Reiter sind deutlich besser lesbar.', 'The ApeX Bot page is now split into cards (Download, Connect PC, Chat, Safety) – and the tabs are much easier to read.')],
+    ],
+  },
+  {
+    id: 22, date: '2026-12-01',
+    items: [
+      ['🔑', t('OpenAI-Key', 'OpenAI key'), t('In den Einstellungen und im Admin kannst du jetzt einen eigenen OpenAI-Key hinterlegen – für Chat und/oder ApeX Bot, wie bei den anderen Anbietern.', 'In Settings and in Admin you can now add your own OpenAI key – for chat and/or ApeX Bot, like the other providers.')],
+    ],
+  },
+  {
     id: 21, date: '2026-12-01',
     items: [
       ['💻', t('ApeX Bot', 'ApeX Bot'), t('Ab Plus: ApeX auf deinem Windows-PC. Du schreibst vom Handy, siehst was passiert, gibst Aktionen frei und kannst jederzeit stoppen. Bildschirm-Vorschau nur, wenn du sie auf dem PC einschaltest.', 'From Plus: ApeX on your Windows PC. You write from your phone, see what happens, approve actions and can stop at any time. Screen preview only when you turn it on on the PC.')],
