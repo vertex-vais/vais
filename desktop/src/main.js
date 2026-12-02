@@ -493,7 +493,7 @@ async function runSmoke() {
     win.setSize(1280, 800);
     win.showInactive?.();
     await until("!!document.getElementById('ob-lang') && !document.getElementById('ob-lang').hidden");
-    await wait(400);
+    await wait(1500);
     await shot('01-onboarding-sprache');
     await js("document.getElementById('ob-lang-next').click()");
     await until("!document.getElementById('ob-pair').hidden");
