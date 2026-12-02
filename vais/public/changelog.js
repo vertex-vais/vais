@@ -3,6 +3,12 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 27, date: '2026-12-02',
+    items: [
+      ['🐧', t('Linux mit einem Befehl', 'Linux with one command'), t('ApeX Desktop installierst du auf Linux jetzt mit einem einzigen Befehl – auch auf dem Raspberry Pi (64-bit). Den Befehl mit Kopieren-Knopf findest du bei ApeX Bot → Download.', 'You can now install ApeX Desktop on Linux with a single command – Raspberry Pi (64-bit) included. The command with a copy button is under ApeX Bot → Download.')],
+    ],
+  },
+  {
     id: 26, date: '2026-12-01',
     items: [
       ['🔒', t('ApeX Bot gehärtet', 'ApeX Bot hardened'), t('Die Desktop-App prüft ihre eigene Datei, lässt keine versteckten Entwickler-Werkzeuge zu und bekommt pro Computer einen eigenen, widerrufbaren Schlüssel. Download: Version 0.2.1.', 'The desktop app verifies its own files, blocks hidden developer tools, and each computer gets its own revocable key. Download: version 0.2.1.')],

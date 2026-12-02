@@ -6,6 +6,7 @@
 // 2. In ApeX (Plus oder Admin): Code tippen oder QR scannen → POST /api/desktop/pair/confirm.
 // 3. App holt GENAU EINMAL den Geräte-Schlüssel (POST /pair/poll). Gespeichert wird nur SHA-256.
 // Verbindung: WebSocket /api/desktop/ws (Geräte-Schlüssel in der ersten Nachricht „hello“).
+import { readFile } from 'node:fs/promises';
 import { Router } from 'express';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import QRCode from 'qrcode';
@@ -194,25 +195,24 @@ export function resolveApproval(id, decision) {
 }
 
 // Downloads: öffentliche GitHub-Releases, 5 Minuten merken.
-// Wenn die API von Render aus nicht antwortet, die bekannte desktop-v0.2.1-Version zeigen.
+// Wenn die API von Render aus nicht antwortet, die bekannte Version zeigen.
 const GH_RELEASES = 'https://api.github.com/repos/vertex-vais/vais/releases';
 const RELEASE_PAGE = 'https://github.com/vertex-vais/vais/releases';
-const FALLBACK_RELEASE = 'desktop-v0.2.1';
+export const FALLBACK_RELEASE = 'desktop-v0.2.2';
+export const FALLBACK_VERSION = FALLBACK_RELEASE.replace('desktop-v', '');
 const assetUrl = (name) => `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/${name}`;
+const fb = (name) => ({ ok: true, url: assetUrl(name), name, version: FALLBACK_RELEASE });
 const FALLBACK_DOWNLOADS = {
-  windows: { ok: true, url: assetUrl('ApeX-Setup-0.2.1.exe'), name: 'ApeX-Setup-0.2.1.exe', version: FALLBACK_RELEASE },
+  windows: fb(`ApeX-Setup-${FALLBACK_VERSION}.exe`),
   mac: { ok: true, url: 'https://github.com/vertex-vais/vais/releases/download/desktop-v0.1.0/ApeX-0.1.0-arm64.dmg', name: 'ApeX-0.1.0-arm64.dmg', version: 'desktop-v0.1.0' },
-  linux: { ok: true, url: assetUrl('ApeX-0.2.1-linux.AppImage'), name: 'ApeX-0.2.1-linux.AppImage', version: FALLBACK_RELEASE },
-  linuxDeb: { ok: true, url: assetUrl('ApeX-0.2.1-linux.deb'), name: 'ApeX-0.2.1-linux.deb', version: FALLBACK_RELEASE },
+  linux: fb(`ApeX-${FALLBACK_VERSION}-linux-x64.AppImage`),
+  linuxDeb: fb(`ApeX-${FALLBACK_VERSION}-linux-x64.deb`),
+  linuxArm64: fb(`ApeX-${FALLBACK_VERSION}-linux-arm64.AppImage`),
+  linuxDebArm64: fb(`ApeX-${FALLBACK_VERSION}-linux-arm64.deb`),
   source: RELEASE_PAGE,
 };
-const cloneFallback = () => ({
-  ...FALLBACK_DOWNLOADS,
-  windows: { ...FALLBACK_DOWNLOADS.windows },
-  mac: { ...FALLBACK_DOWNLOADS.mac },
-  linux: { ...FALLBACK_DOWNLOADS.linux },
-  linuxDeb: { ...FALLBACK_DOWNLOADS.linuxDeb },
-});
+const cloneFallback = () => Object.fromEntries(Object.entries(FALLBACK_DOWNLOADS).map(([k, v]) => [k, typeof v === 'object' ? { ...v } : v]));
+const isArm = (n) => /arm64|aarch64/i.test(n);
 let downloadCache = { at: 0, data: null };
 export async function listDesktopDownloads(fetchImpl = fetch) {
   if (Date.now() - downloadCache.at < 5 * 60 * 1000 && downloadCache.data) return downloadCache.data;
@@ -221,20 +221,22 @@ export async function listDesktopDownloads(fetchImpl = fetch) {
     const res = await fetchImpl(GH_RELEASES, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'apex-desktop' }, signal: AbortSignal.timeout(8000) });
     if (!res.ok) { downloadCache = { at: Date.now(), data: fallback }; return fallback; }
     const releases = await res.json();
-    const pick = (re, fb) => {
+    const pick = (test, fallbackItem) => {
       for (const rel of Array.isArray(releases) ? releases : []) {
-        const asset = (rel.assets ?? []).find((a) => re.test(a.name));
+        const asset = (rel.assets ?? []).find((a) => test(String(a.name)));
         if (asset?.browser_download_url) {
           return { ok: true, url: asset.browser_download_url, name: asset.name, size: Number(asset.size) || 0, version: rel.tag_name || rel.name || '' };
         }
       }
-      return fb;
+      return fallbackItem;
     };
     const data = {
-      windows: pick(/\.exe$/i, fallback.windows),
-      mac: pick(/\.dmg$/i, fallback.mac),
-      linux: pick(/\.AppImage$/i, fallback.linux),
-      linuxDeb: pick(/\.deb$/i, fallback.linuxDeb),
+      windows: pick((n) => /\.exe$/i.test(n), fallback.windows),
+      mac: pick((n) => /\.dmg$/i.test(n), fallback.mac),
+      linux: pick((n) => /\.AppImage$/i.test(n) && !isArm(n), fallback.linux),
+      linuxDeb: pick((n) => /\.deb$/i.test(n) && !isArm(n), fallback.linuxDeb),
+      linuxArm64: pick((n) => /\.AppImage$/i.test(n) && isArm(n), fallback.linuxArm64),
+      linuxDebArm64: pick((n) => /\.deb$/i.test(n) && isArm(n), fallback.linuxDebArm64),
       source: RELEASE_PAGE,
     };
     downloadCache = { at: Date.now(), data };
@@ -243,6 +245,14 @@ export async function listDesktopDownloads(fetchImpl = fetch) {
     downloadCache = { at: Date.now(), data: fallback };
     return fallback;
   }
+}
+
+// install.sh: ein Befehl für Linux (curl -fsSL <ApeX>/install.sh | bash). Adresse und Version werden eingesetzt.
+let installScriptRaw = null;
+export async function renderInstallScript(origin) {
+  if (installScriptRaw == null) installScriptRaw = await readFile(new URL('../public/install.sh', import.meta.url), 'utf8');
+  const safe = /^https?:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?$/.test(String(origin)) ? String(origin) : 'https://apex-vertex.onrender.com';
+  return installScriptRaw.replaceAll('__ORIGIN__', safe).replaceAll('__TAG__', FALLBACK_RELEASE).replaceAll('__VERSION__', FALLBACK_VERSION);
 }
 
 export function resetDownloadCache() { downloadCache = { at: 0, data: null }; }

@@ -8,7 +8,12 @@ let nut = null;
 function nutjs() {
   // Erst laden, wenn wirklich gesteuert wird (native Bibliothek)
   if (!nut) {
-    nut = require('@nut-tree-fork/nut-js');
+    try {
+      nut = require('@nut-tree-fork/nut-js');
+    } catch (err) {
+      // z. B. ARM-Geräte (Raspberry Pi): die Maus-/Tastatur-Bibliothek gibt es dort noch nicht
+      throw new Error(`Maus und Tastatur sind auf diesem Gerät (${process.platform}/${process.arch}) noch nicht verfügbar. Bildschirm ansehen funktioniert. (${String(err?.message ?? err).slice(0, 80)})`);
+    }
     nut.mouse.config.mouseSpeed = 1500;
     nut.keyboard.config.autoDelayMs = 15;
   }
