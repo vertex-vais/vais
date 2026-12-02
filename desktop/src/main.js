@@ -479,7 +479,7 @@ async function runSmoke() {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const js = (code) => win.webContents.executeJavaScript(code, true);
   const shot = async (name) => {
-    try { const img = await win.webContents.capturePage(); writeFileSync(join(shotDir, `ui-${name}.png`), img.toPNG()); } catch (err) { console.error('Screenshot', name, err.message); }
+    try { const img = await Promise.race([win.webContents.capturePage(), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))]); writeFileSync(join(shotDir, `ui-${name}.png`), img.toPNG()); } catch (err) { console.error('Screenshot', name, err.message); }
   };
   const until = async (code, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await js(code).catch(() => false)) return true; await wait(150); } return false; };
   const report = (ok) => {
