@@ -95,6 +95,8 @@ need_64bit() {
   fail "ApeX braucht ein 64-Bit-System. Du hast ein 32-Bit-System (armv7l/armhf). Auf dem Raspberry Pi: 'Raspberry Pi OS (64-bit)' mit dem Raspberry Pi Imager installieren (Pi 3, 4, 5 und Zero 2 W gehen)."
 }
 
+# true, wenn das Paket wirklich installiert ist (nicht nur Konfig-Reste)
+dpkg_installed() { [ "$(dpkg-query -W -f='${db:Status-Status}' "$1" 2>/dev/null)" = installed ]; }
 has_apt() { command -v apt-get >/dev/null 2>&1 && command -v dpkg >/dev/null 2>&1; }
 
 run_root() {
@@ -189,7 +191,7 @@ install_appimage_deps() {
   has_apt || return 0
   say "⚙️  Installiere Bibliotheken für das AppImage (libfuse2 u. a.) …"
   run_root env DEBIAN_FRONTEND=noninteractive apt-get update -qq || true
-  if apt-cache show libfuse2t64 >/dev/null 2>&1; then apt_runtime_libs libfuse2t64; else apt_runtime_libs libfuse2; fi
+  if apt-cache show libfuse2t64 >/dev/null 2>&1; then apt_runtime_libs libfuse2t64 zlib1g-dev; else apt_runtime_libs libfuse2 zlib1g-dev; fi
 }
 
 install_appimage() {
@@ -263,7 +265,7 @@ DESKTOP
 
 uninstall() {
   say "🧹 ApeX Desktop wird entfernt …"
-  if has_apt && dpkg -s apex >/dev/null 2>&1; then
+  if has_apt && dpkg_installed apex; then
     run_root env DEBIAN_FRONTEND=noninteractive apt-get remove -y apex
   fi
   rm -rf "$APP_DIR"

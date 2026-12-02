@@ -50,5 +50,5 @@ echo "✅ Smoke ok"
 echo "== Entfernen =="
 su pi -c "cat /install.sh | bash -s -- --uninstall" | tail -3
 test ! -e /home/pi/.local/bin/apex
-if [ -z "$FLAG" ] && dpkg -s apex >/dev/null 2>&1; then echo "❌ apex noch installiert"; exit 1; fi
+if [ -z "$FLAG" ] && [ "$(dpkg-query -W -f='${db:Status-Status}' apex 2>/dev/null)" = installed ]; then echo "❌ apex noch installiert"; exit 1; fi
 echo "✅ Alles bestanden"
