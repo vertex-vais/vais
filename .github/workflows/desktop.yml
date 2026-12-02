@@ -38,6 +38,7 @@ jobs:
         run: npm run smoke
         env:
           APEX_SMOKE_OUT: ${{ runner.temp }}/apex-smoke
+          APEX_SMOKE_SHOTS: '1'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
