@@ -40,8 +40,9 @@ echo "✅ App lief 20 s ohne Absturz"
 
 echo "== Smoke-Ablauf mit der installierten App (Code+QR, Chat, Not-Aus, Vorschau) =="
 set +e
-su pi -c "export PATH=\$HOME/.local/bin:\$PATH; APEX_SMOKE=1 APEX_SERVER=http://127.0.0.1:$PORT APEX_SMOKE_OUT=/out timeout 90 xvfb-run -a apex --smoke" >/tmp/smoke.log 2>&1
+su pi -c "export PATH=\$HOME/.local/bin:\$PATH; APEX_SMOKE=1 APEX_SERVER=http://127.0.0.1:$PORT APEX_SMOKE_OUT=/out timeout 240 xvfb-run -a apex --smoke" >/tmp/smoke.log 2>&1
 set -e
+[ -f /out/result.json ] || { tail -60 /tmp/smoke.log; exit 1; }
 cat /out/result.json
 grep -q '"ok": true' /out/result.json
 for k in start pairCode qr chat stop preview; do grep -q "\"$k\": true" /out/result.json || { echo "❌ Smoke: $k"; exit 1; }; done

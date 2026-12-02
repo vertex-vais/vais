@@ -34,8 +34,17 @@ jobs:
       - run: npm ci
       - name: Lint und Unit-Tests
         run: npm run lint && npm test
-      - name: Smoke (Start, Code+QR, Chat, Not-Aus, Vorschau)
+      - name: Smoke (Start, Code+QR, Chat, Not-Aus, Vorschau, Hauptfenster, Entkoppeln)
         run: npm run smoke
+        env:
+          APEX_SMOKE_OUT: ${{ runner.temp }}/apex-smoke
+          APEX_SMOKE_SHOTS: '1'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ApeX-Windows-Screenshots
+          path: ${{ runner.temp }}/apex-smoke/ui-*.png
+          if-no-files-found: warn
         env:
           APEX_SMOKE: '1'
 
@@ -88,7 +97,7 @@ jobs:
       - name: Shellcheck (Installer-Skript)
         working-directory: .
         run: shellcheck -s bash vais/public/install.sh desktop/scripts/ci-install-test.sh
-      - name: Smoke (Start, Code+QR, Chat, Not-Aus, Vorschau)
+      - name: Smoke (Start, Code+QR, Chat, Not-Aus, Vorschau, Hauptfenster)
         run: xvfb-run -a npm run smoke
         env:
           APEX_SMOKE: '1'

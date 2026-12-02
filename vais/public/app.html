@@ -183,24 +183,51 @@
           <article class="ab-card" id="ab-chat" data-ab-panel="chat">
             <h2 data-en="Chat">Chat</h2>
             <div id="ab-chat-empty" class="ab-empty" data-en="Connect a PC first.">Verbinde zuerst einen PC.</div>
-            <div id="ab-chat-box" hidden>
-              <div class="ab-toolbar">
-                <select class="input" id="ab-device" aria-label="PC"></select>
-                <span id="ab-online" class="ab-dot" hidden></span>
-                <button type="button" class="btn ghost-btn small" data-ab-q="pause" data-en="Pause">Pause</button>
-                <button type="button" class="btn ghost-btn small" data-ab-q="continue" data-en="Continue">Weiter</button>
-                <button type="button" class="btn ghost-btn small danger" data-ab-q="cancel" data-en="Cancel">Abbrechen</button>
+            <div id="ab-chat-box" class="ab-chatwrap" hidden>
+              <aside class="ab-botcol">
+                <div class="ab-bothead">
+                  <b data-en="Bots">Bots</b>
+                  <button type="button" class="ab-plus" id="ab-newbot" aria-label="Neuer Bot" data-en-aria-label="New bot" title="Neuer Bot" data-en-title="New bot">+</button>
+                </div>
+                <form id="ab-newbot-form" class="ab-newbot" hidden novalidate>
+                  <input class="input" id="ab-newbot-name" maxlength="60" placeholder="Name des Bots" data-en-placeholder="Bot name">
+                  <input class="input" id="ab-newbot-desc" maxlength="400" placeholder="Wobei hilft er?" data-en-placeholder="What does it help with?">
+                  <button class="btn small" type="submit" data-en="Create">Erstellen</button>
+                </form>
+                <ul id="ab-bots" class="ab-bots" aria-label="Bots"></ul>
+              </aside>
+              <div class="ab-chatpane">
+                <div class="ab-toolbar">
+                  <span class="ab-chat-title" id="ab-chat-title">ApeX</span>
+                  <select class="input" id="ab-device" aria-label="PC"></select>
+                  <span id="ab-online" class="ab-dot" hidden></span>
+                </div>
+                <div class="ab-toolbar ab-qbar">
+                  <button type="button" class="btn ghost-btn small" data-ab-q="pause" data-en="Pause">Pause</button>
+                  <button type="button" class="btn ghost-btn small" data-ab-q="continue" data-en="Continue">Weiter</button>
+                  <button type="button" class="btn ghost-btn small danger" data-ab-q="cancel" data-en="Cancel">Abbrechen</button>
+                  <button type="button" class="btn ghost-btn small" id="ab-botedit" hidden data-en="Edit bot">Bot bearbeiten</button>
+                </div>
+                <form id="ab-botedit-form" class="ab-newbot" hidden novalidate>
+                  <input class="input" id="ab-be-name" maxlength="60" aria-label="Name">
+                  <input class="input" id="ab-be-title" maxlength="40" placeholder="Titel" data-en-placeholder="Title">
+                  <textarea class="input" id="ab-be-instr" rows="3" maxlength="4000" placeholder="Anweisungen" data-en-placeholder="Instructions"></textarea>
+                  <div class="ab-card-actions">
+                    <button class="btn small" type="submit" data-en="Save">Speichern</button>
+                    <button class="btn ghost-btn small danger" type="button" id="ab-be-delete" data-en="Delete bot">Bot löschen</button>
+                  </div>
+                </form>
+                <div class="ab-preview-wrap" id="ab-preview-wrap" hidden>
+                  <p class="ab-preview-label" data-en="Screen preview (view only)">Bildschirm-Vorschau (nur ansehen)</p>
+                  <img id="ab-preview" class="ab-preview" alt="">
+                </div>
+                <div id="ab-approvals" class="ab-approvals"></div>
+                <ol id="ab-log" class="ab-log" aria-live="polite"></ol>
+                <form id="ab-chat-form" class="ab-composer" novalidate>
+                  <textarea class="input" id="ab-text" rows="1" maxlength="4000" placeholder="Nachricht an ApeX" data-en-placeholder="Message ApeX"></textarea>
+                  <button class="ab-send" type="submit" aria-label="Senden" data-en-aria-label="Send">↑</button>
+                </form>
               </div>
-              <div class="ab-preview-wrap" id="ab-preview-wrap" hidden>
-                <p class="ab-preview-label" data-en="Screen preview (view only)">Bildschirm-Vorschau (nur ansehen)</p>
-                <img id="ab-preview" class="ab-preview" alt="">
-              </div>
-              <div id="ab-approvals" class="ab-approvals"></div>
-              <ol id="ab-log" class="ab-log" aria-live="polite"></ol>
-              <form id="ab-chat-form" class="ab-composer" novalidate>
-                <textarea class="input" id="ab-text" rows="2" maxlength="4000" placeholder="Was soll ApeX auf dem PC tun?" data-en-placeholder="What should ApeX do on the PC?"></textarea>
-                <button class="btn" type="submit" data-en="Send">Senden</button>
-              </form>
             </div>
           </article>
 

@@ -3,6 +3,12 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 28, date: '2026-12-02',
+    items: [
+      ['🤖', t('ApeX Desktop 0.3.0: neu gebaut', 'ApeX Desktop 0.3.0: rebuilt'), t('Die Desktop-App ist jetzt ein richtiges Fenster: links deine Bots, in der Mitte der Chat direkt in der App, rechts die Bot-Einstellungen. Eigene Bots anlegen (ApeX bleibt der Haupt-Bot), drei Punkte zeigen, wenn ein Bot arbeitet, und der PC lässt sich in der App und hier entkoppeln.', 'The desktop app is now a proper window: your bots on the left, chat right inside the app in the middle, bot settings on the right. Create your own bots (ApeX stays the main bot), three dots show when a bot is working, and you can unpair the PC in the app and here.')],
+    ],
+  },
+  {
     id: 27, date: '2026-12-02',
     items: [
       ['🐧', t('Linux mit einem Befehl', 'Linux with one command'), t('ApeX Desktop installierst du auf Linux jetzt mit einem einzigen Befehl – auch auf dem Raspberry Pi (64-bit). Den Befehl mit Kopieren-Knopf findest du bei ApeX Bot → Download.', 'You can now install ApeX Desktop on Linux with a single command – Raspberry Pi (64-bit) included. The command with a copy button is under ApeX Bot → Download.')],
