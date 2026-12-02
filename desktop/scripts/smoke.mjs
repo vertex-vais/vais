@@ -66,5 +66,5 @@ if (!existsSync(file)) {
 }
 const result = JSON.parse(readFileSync(file, 'utf8'));
 console.log(JSON.stringify(result, null, 2));
-const ok = result.ok && result.start && result.pairCode && result.qr && result.chat && result.stop && result.preview;
+const ok = result.ok && result.start && result.pairCode && result.qr && result.chat && result.stop && result.preview && result.ui && result.uiChat && result.unpair;
 process.exit(ok && code === 0 ? 0 : 1);

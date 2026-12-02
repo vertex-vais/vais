@@ -16,4 +16,9 @@ contextBridge.exposeInMainWorld('apex', {
   queue: (action) => ipcRenderer.invoke('queue:local', action),
   onState: (fn) => ipcRenderer.on('state', (_e, s) => fn(s)),
   onStatus: (fn) => ipcRenderer.on('status', (_e, s) => fn(s)),
+  api: (method, path, body) => ipcRenderer.invoke('api:call', method, path, body),
+  setLang: (lang) => ipcRenderer.invoke('lang:set', lang),
+  resetOnboard: () => ipcRenderer.invoke('onboard:reset'),
+  openWeb: () => ipcRenderer.send('open:web'),
+  openUpdates: () => ipcRenderer.send('open:updates'),
 });

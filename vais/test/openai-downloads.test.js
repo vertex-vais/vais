@@ -29,15 +29,15 @@ test('OpenAI steht im Katalog und der Test geht an api.openai.com/v1/models', as
   assert.ok(ids.includes('openai'));
 });
 
-test('Downloads: wenn GitHub nicht antwortet, erscheinen die desktop-v0.2.2-Links (x64 und arm64)', async () => {
+test('Downloads: wenn GitHub nicht antwortet, erscheinen die desktop-v0.3.0-Links (x64 und arm64)', async () => {
   desktop.resetDownloadCache();
   const data = await desktop.listDesktopDownloads(async () => { throw new Error('offline'); });
-  assert.match(data.windows.url, /desktop-v0\.2\.2\/ApeX-Setup-0\.2\.2\.exe$/);
+  assert.match(data.windows.url, /desktop-v0\.3\.0\/ApeX-Setup-0\.3\.0\.exe$/);
   assert.match(data.mac.url, /desktop-v0\.1\.0\/ApeX-0\.1\.0-arm64\.dmg$/);
-  assert.match(data.linux.url, /desktop-v0\.2\.2\/ApeX-0\.2\.2-linux-x64\.AppImage$/);
-  assert.match(data.linuxDeb.url, /desktop-v0\.2\.2\/ApeX-0\.2\.2-linux-x64\.deb$/);
-  assert.match(data.linuxArm64.url, /desktop-v0\.2\.2\/ApeX-0\.2\.2-linux-arm64\.AppImage$/);
-  assert.match(data.linuxDebArm64.url, /desktop-v0\.2\.2\/ApeX-0\.2\.2-linux-arm64\.deb$/);
+  assert.match(data.linux.url, /desktop-v0\.3\.0\/ApeX-0\.3\.0-linux-x64\.AppImage$/);
+  assert.match(data.linuxDeb.url, /desktop-v0\.3\.0\/ApeX-0\.3\.0-linux-x64\.deb$/);
+  assert.match(data.linuxArm64.url, /desktop-v0\.3\.0\/ApeX-0\.3\.0-linux-arm64\.AppImage$/);
+  assert.match(data.linuxDebArm64.url, /desktop-v0\.3\.0\/ApeX-0\.3\.0-linux-arm64\.deb$/);
   assert.ok(data.source.includes('github.com/vertex-vais/vais/releases'));
 });
 
@@ -46,20 +46,20 @@ test('Downloads: echte Release-Dateien haben Vorrang, x64 und arm64 werden getre
   const asset = (name) => ({ name, browser_download_url: `https://example.test/${name}`, size: 1 });
   const data = await desktop.listDesktopDownloads(async () => new Response(JSON.stringify([
     {
-      tag_name: 'desktop-v0.2.2',
+      tag_name: 'desktop-v0.3.0',
       assets: [
-        asset('ApeX-Setup-0.2.2.exe'),
-        asset('ApeX-0.2.2-linux-arm64.AppImage'), asset('ApeX-0.2.2-linux-arm64.deb'),
-        asset('ApeX-0.2.2-linux-x64.AppImage'), asset('ApeX-0.2.2-linux-x64.deb'),
+        asset('ApeX-Setup-0.3.0.exe'),
+        asset('ApeX-0.3.0-linux-arm64.AppImage'), asset('ApeX-0.3.0-linux-arm64.deb'),
+        asset('ApeX-0.3.0-linux-x64.AppImage'), asset('ApeX-0.3.0-linux-x64.deb'),
       ],
     },
     { tag_name: 'desktop-v0.1.0', assets: [asset('ApeX-0.1.0-arm64.dmg'), asset('ApeX.Setup.0.1.0.exe')] },
   ]), { status: 200, headers: { 'content-type': 'application/json' } }));
-  assert.equal(data.windows.url, 'https://example.test/ApeX-Setup-0.2.2.exe');
-  assert.equal(data.windows.version, 'desktop-v0.2.2');
+  assert.equal(data.windows.url, 'https://example.test/ApeX-Setup-0.3.0.exe');
+  assert.equal(data.windows.version, 'desktop-v0.3.0');
   assert.equal(data.mac.url, 'https://example.test/ApeX-0.1.0-arm64.dmg');
-  assert.equal(data.linux.url, 'https://example.test/ApeX-0.2.2-linux-x64.AppImage');
-  assert.equal(data.linuxDeb.url, 'https://example.test/ApeX-0.2.2-linux-x64.deb');
-  assert.equal(data.linuxArm64.url, 'https://example.test/ApeX-0.2.2-linux-arm64.AppImage');
-  assert.equal(data.linuxDebArm64.url, 'https://example.test/ApeX-0.2.2-linux-arm64.deb');
+  assert.equal(data.linux.url, 'https://example.test/ApeX-0.3.0-linux-x64.AppImage');
+  assert.equal(data.linuxDeb.url, 'https://example.test/ApeX-0.3.0-linux-x64.deb');
+  assert.equal(data.linuxArm64.url, 'https://example.test/ApeX-0.3.0-linux-arm64.AppImage');
+  assert.equal(data.linuxDebArm64.url, 'https://example.test/ApeX-0.3.0-linux-arm64.deb');
 });

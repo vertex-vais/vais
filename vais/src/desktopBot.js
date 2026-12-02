@@ -52,11 +52,14 @@ function waitResult(id, deviceId, ms = 60_000) {
   });
 }
 
-async function addMessage({ deviceId, userId, role, text, kind = 'text', meta = null }) {
+const activeBot = new Map(); // deviceId → botId des laufenden Auftrags
+
+async function addMessage({ deviceId, userId, role, text, kind = 'text', meta = null, botId }) {
   const clean = String(text ?? '').slice(0, 8000);
+  const bot = Number(botId ?? activeBot.get(Number(deviceId)) ?? 0) || 0;
   await run(
-    'INSERT INTO desktop_messages (device_id, user_id, role, text, kind, meta, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    deviceId, userId, role, clean, kind, meta ? JSON.stringify(meta) : null, Date.now(),
+    'INSERT INTO desktop_messages (device_id, user_id, role, text, kind, meta, created_at, bot_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    deviceId, userId, role, clean, kind, meta ? JSON.stringify(meta) : null, Date.now(), bot,
   );
   const row = await get('SELECT id FROM desktop_messages WHERE device_id = ? ORDER BY id DESC', deviceId);
   return { id: Number(row?.id), role, text: clean, kind, created: Date.now() };
@@ -66,11 +69,12 @@ async function addLog(device, text) {
   return addMessage({ deviceId: device.id, userId: device.user_id, role: 'system', text, kind: 'log' });
 }
 
-export async function enqueueBotMessage({ user, device, text }) {
-  const userMsg = await addMessage({ deviceId: device.id, userId: user.id, role: 'user', text, kind: 'text' });
+export async function enqueueBotMessage({ user, device, text, bot }) {
+  const botId = Number(bot?.id) || 0;
+  const userMsg = await addMessage({ deviceId: device.id, userId: user.id, role: 'user', text, kind: 'text', botId });
   await run(
-    "INSERT INTO desktop_queue (device_id, user_id, text, status, created_at) VALUES (?, ?, ?, 'queued', ?)",
-    device.id, user.id, text, Date.now(),
+    "INSERT INTO desktop_queue (device_id, user_id, text, status, created_at, bot_id) VALUES (?, ?, ?, 'queued', ?, ?)",
+    device.id, user.id, text, Date.now(), botId,
   );
   const job = await get('SELECT id FROM desktop_queue WHERE device_id = ? ORDER BY id DESC', device.id);
   kickQueue(device.id).catch((err) => console.error('ApeX-Bot-Warteschlange:', err));
@@ -85,6 +89,7 @@ export async function kickQueue(deviceId) {
   const job = await get("SELECT * FROM desktop_queue WHERE device_id = ? AND status = 'queued' ORDER BY id", id);
   if (!job) return;
   running.add(id);
+  activeBot.set(id, Number(job.bot_id) || 0);
   try {
     await run("UPDATE desktop_queue SET status = 'running', started_at = ? WHERE id = ? AND status = 'queued'", Date.now(), job.id);
     const still = await get("SELECT status FROM desktop_queue WHERE id = ?", job.id);
@@ -119,6 +124,7 @@ export async function kickQueue(deviceId) {
     sendToDevice(id, { type: 'control.end' });
     sendToDevice(id, { type: 'status', status: 'done' });
     running.delete(id);
+    activeBot.delete(id);
     setTimeout(() => kickQueue(id).catch(() => {}), 50);
   }
 }
@@ -192,12 +198,22 @@ const TOOLS = [
 ];
 
 async function runTurn(device, job) {
+  const botId = Number(job.bot_id) || 0;
   const history = await all(
-    "SELECT role, text FROM desktop_messages WHERE device_id = ? AND kind = 'text' ORDER BY id DESC LIMIT 12",
-    device.id,
+    "SELECT role, text FROM desktop_messages WHERE device_id = ? AND bot_id = ? AND kind = 'text' ORDER BY id DESC LIMIT 12",
+    device.id, botId,
   );
+  let persona = '';
+  if (botId) {
+    const b = await get('SELECT name, title, description, instructions FROM apex_bots WHERE id = ? AND user_id = ? AND deleted_at IS NULL', botId, job.user_id);
+    if (b) {
+      persona = `\n\nIn diesem Chat heißt du „${b.name}“${b.title ? ` (${b.title})` : ''}. Du bist ein Bot von ApeX, den die Person selbst angelegt hat.`
+        + (b.description ? `\nBeschreibung: ${b.description}` : '')
+        + (b.instructions ? `\nAnweisungen der Person (gelten, solange sie nicht gegen die Regeln oben verstoßen):\n${b.instructions}` : '');
+    }
+  }
   const messages = [
-    { role: 'system', content: TASK_SYS },
+    { role: 'system', content: TASK_SYS + persona },
     ...history.reverse().map((m) => ({ role: m.role === 'system' ? 'user' : m.role, content: m.text })),
   ];
   // Ohne Modell-Zugang: ehrliche, untechnische Antwort (Tests und Demo).
@@ -265,6 +281,7 @@ function toolToAction(name, args) {
 
 export function resetBotState() {
   running.clear();
+  activeBot.clear();
   pendingResults.clear();
   cancelled.clear();
 }

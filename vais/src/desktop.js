@@ -85,6 +85,26 @@ await run(`CREATE TABLE IF NOT EXISTS desktop_approvals (
   resolved_at INTEGER
 )`);
 
+for (const tbl of ['desktop_messages', 'desktop_queue']) {
+  try { await run(`ALTER TABLE ${tbl} ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 0`); } catch { /* gibt es schon */ }
+}
+// Eigene Bots pro Konto (ApeX = Haupt-Bot mit id 0, nicht löschbar, nicht gespeichert)
+await run(`CREATE TABLE IF NOT EXISTS apex_bots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  title TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  instructions TEXT NOT NULL DEFAULT '',
+  color TEXT NOT NULL DEFAULT '#6366f1',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+)`);
+await run('CREATE INDEX IF NOT EXISTS apex_bots_user ON apex_bots (user_id, id)');
+const MAX_BOTS = 30;
+const BOT_COLORS = ['#6366f1', '#ef4444', '#f97316', '#eab308', '#22c55e', '#14b8a6', '#06b6d4', '#3b82f6', '#a855f7', '#ec4899'];
+
 const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
 const sameHash = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const cleanName = (v) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60) || 'PC';
@@ -123,7 +143,8 @@ function assertApexBot(user) {
   }
 }
 
-async function ownDevice(user, idRaw) {
+async function ownDevice(user, idRaw, device) {
+  if (device) return device;
   const id = Number(idRaw);
   const row = Number.isInteger(id)
     ? await get('SELECT * FROM desktop_devices WHERE id = ? AND user_id = ? AND revoked_at IS NULL', id, user.id)
@@ -198,7 +219,7 @@ export function resolveApproval(id, decision) {
 // Wenn die API von Render aus nicht antwortet, die bekannte Version zeigen.
 const GH_RELEASES = 'https://api.github.com/repos/vertex-vais/vais/releases';
 const RELEASE_PAGE = 'https://github.com/vertex-vais/vais/releases';
-export const FALLBACK_RELEASE = 'desktop-v0.2.2';
+export const FALLBACK_RELEASE = 'desktop-v0.3.0';
 export const FALLBACK_VERSION = FALLBACK_RELEASE.replace('desktop-v', '');
 const assetUrl = (name) => `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/${name}`;
 const fb = (name) => ({ ok: true, url: assetUrl(name), name, version: FALLBACK_RELEASE });
@@ -320,6 +341,108 @@ const botUser = wrap(async (req, res, next) => {
   next();
 });
 
+// Angemeldet im Browser (Cookie) ODER die Desktop-App mit ihrem Geräte-Schlüssel (Bearer apxd_…)
+const botAccess = wrap(async (req, res, next) => {
+  const bearer = String(req.headers.authorization ?? '').match(/^Bearer\s+(apxd_[\w-]{20,100})$/i)?.[1];
+  if (bearer) {
+    const d = await deviceForToken(bearer);
+    if (!d) throw new HttpError(401, t('Dieser PC ist nicht (mehr) gekoppelt.', 'This PC is not (or no longer) paired.'));
+    const user = await get('SELECT id, email, created_at, role, test_mode, plan, plan_until, train_off FROM users WHERE id = ? AND (blocked IS NULL OR blocked = 0)', d.user_id);
+    if (!user) throw new HttpError(401, t('Konto nicht gefunden.', 'Account not found.'));
+    req.user = user;
+    req.device = d;
+  } else {
+    req.user = await currentUser(req);
+    if (!req.user) throw new HttpError(401, t('Bitte melde dich erneut an.', 'Please sign in again.'));
+  }
+  assertApexBot(req.user);
+  next();
+});
+
+export const MAIN_BOT = Object.freeze({
+  id: 0, name: 'ApeX', title: 'Haupt-Bot', description: 'Dein ApeX – arbeitet auf deinem PC, wenn du es erlaubst.',
+  instructions: '', color: '#2563eb', main: true,
+});
+const cleanColor = (v) => (/^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : null);
+function publicBot(r) {
+  return {
+    id: Number(r.id), name: r.name, title: r.title || '', description: r.description || '',
+    instructions: r.instructions || '', color: r.color || '#6366f1', main: false,
+    created: Number(r.created_at), updated: Number(r.updated_at),
+  };
+}
+export async function listBots(userId) {
+  const rows = await all('SELECT * FROM apex_bots WHERE user_id = ? AND deleted_at IS NULL ORDER BY id', userId);
+  return [{ ...MAIN_BOT }, ...rows.map(publicBot)];
+}
+export async function botFor(userId, idRaw) {
+  const id = Number(idRaw) || 0;
+  if (id === 0) return { ...MAIN_BOT };
+  const row = await get('SELECT * FROM apex_bots WHERE id = ? AND user_id = ? AND deleted_at IS NULL', id, userId);
+  if (!row) throw new HttpError(404, t('Bot nicht gefunden.', 'Bot not found.'));
+  return publicBot(row);
+}
+
+desktop.get('/bots', botAccess, wrap(async (req, res) => {
+  res.json({ bots: await listBots(req.user.id) });
+}));
+
+desktop.post('/bots', botAccess, wrap(async (req, res) => {
+  limit(`bots:${req.user.id}`, 30, 60 * 60 * 1000);
+  const n = Number((await get('SELECT COUNT(*) n FROM apex_bots WHERE user_id = ? AND deleted_at IS NULL', req.user.id))?.n ?? 0);
+  if (n >= MAX_BOTS) throw new HttpError(400, t(`Höchstens ${MAX_BOTS} eigene Bots.`, `At most ${MAX_BOTS} own bots.`));
+  const name = cleanName(req.body?.name);
+  if (!name || name === 'PC') throw new HttpError(400, t('Bitte gib dem Bot einen Namen.', 'Please give the bot a name.'));
+  const now = Date.now();
+  await run('INSERT INTO apex_bots (user_id, name, title, description, instructions, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    req.user.id, name, cleanText(req.body?.title, 40), cleanText(req.body?.description, 400), cleanText(req.body?.instructions, 4000),
+    cleanColor(req.body?.color) || BOT_COLORS[n % BOT_COLORS.length], now, now);
+  const row = await get('SELECT * FROM apex_bots WHERE user_id = ? ORDER BY id DESC', req.user.id);
+  res.json({ bot: publicBot(row) });
+}));
+
+desktop.patch('/bots/:id', botAccess, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!id) throw new HttpError(400, t('ApeX ist der Haupt-Bot und lässt sich nicht ändern.', 'ApeX is the main bot and cannot be changed.'));
+  const bot = await botFor(req.user.id, id);
+  const b = req.body ?? {};
+  const name = b.name !== undefined ? cleanName(b.name) : bot.name;
+  await run('UPDATE apex_bots SET name = ?, title = ?, description = ?, instructions = ?, color = ?, updated_at = ? WHERE id = ? AND user_id = ?',
+    name,
+    b.title !== undefined ? cleanText(b.title, 40) : bot.title,
+    b.description !== undefined ? cleanText(b.description, 400) : bot.description,
+    b.instructions !== undefined ? cleanText(b.instructions, 4000) : bot.instructions,
+    (b.color !== undefined && cleanColor(b.color)) || bot.color,
+    Date.now(), id, req.user.id);
+  res.json({ bot: await botFor(req.user.id, id) });
+}));
+
+desktop.delete('/bots/:id', botAccess, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!id) throw new HttpError(400, t('ApeX ist der Haupt-Bot und kann nicht gelöscht werden.', 'ApeX is the main bot and cannot be deleted.'));
+  await botFor(req.user.id, id);
+  await run('UPDATE apex_bots SET deleted_at = ? WHERE id = ? AND user_id = ?', Date.now(), id, req.user.id);
+  await run("UPDATE desktop_queue SET status = 'cancelled', finished_at = ? WHERE user_id = ? AND bot_id = ? AND status IN ('queued','paused')", Date.now(), req.user.id, id);
+  res.json({ ok: true });
+}));
+
+// Die Desktop-App trennt sich selbst (Geräte-Schlüssel wird serverseitig ungültig)
+desktop.post('/self/unpair', botAccess, wrap(async (req, res) => {
+  if (!req.device) throw new HttpError(400, t('Nur aus der Desktop-App.', 'Only from the desktop app.'));
+  await revokeDevice(req.user.id, req.device.id);
+  res.json({ ok: true });
+}));
+
+async function revokeDevice(userId, id) {
+  const done = await run('UPDATE desktop_devices SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL', Date.now(), id, userId);
+  if (!done?.rowsAffected) throw new HttpError(404, t('Gerät nicht gefunden.', 'Device not found.'));
+  await run("UPDATE desktop_queue SET status = 'cancelled', finished_at = ? WHERE device_id = ? AND status IN ('queued','running','paused')", Date.now(), id);
+  sendToDevice(id, { type: 'revoked' });
+  dropPreview(id);
+  const set = sockets.get(id);
+  if (set) for (const ws of set) try { ws.close(); } catch { /* egal */ }
+}
+
 desktop.post('/pair/confirm', signedIn, wrap(async (req, res) => {
   assertApexBot(req.user);
   limit(`confirm:${req.user.id}`, 8, 10 * 60 * 1000);
@@ -353,28 +476,23 @@ function publicDevice(r) {
   };
 }
 
-desktop.get('/devices', botUser, wrap(async (req, res) => {
+desktop.get('/devices', botAccess, wrap(async (req, res) => {
   const rows = await all('SELECT * FROM desktop_devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY id', req.user.id);
   res.json({ devices: rows.map(publicDevice) });
 }));
 
 desktop.post('/devices/revoke', botUser, wrap(async (req, res) => {
-  const id = Number(req.body?.id);
-  const done = await run('UPDATE desktop_devices SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL', Date.now(), id, req.user.id);
-  if (!done?.rowsAffected) throw new HttpError(404, t('Gerät nicht gefunden.', 'Device not found.'));
-  sendToDevice(id, { type: 'revoked' });
-  dropPreview(id);
-  const set = sockets.get(id);
-  if (set) for (const ws of set) try { ws.close(); } catch { /* egal */ }
+  await revokeDevice(req.user.id, Number(req.body?.id));
   res.json({ ok: true });
 }));
 
-desktop.get('/state', botUser, wrap(async (req, res) => {
-  const d = await ownDevice(req.user, req.query.deviceId);
+desktop.get('/state', botAccess, wrap(async (req, res) => {
+  const d = await ownDevice(req.user, req.query.deviceId, req.device);
   const after = Number(req.query.after) || 0;
+  const botId = Number(req.query.botId) || 0;
   const messages = (await all(
-    'SELECT id, role, text, kind, meta, created_at FROM desktop_messages WHERE device_id = ? AND user_id = ? AND id > ? ORDER BY id DESC LIMIT 80',
-    d.id, req.user.id, after,
+    'SELECT id, role, text, kind, meta, created_at FROM desktop_messages WHERE device_id = ? AND user_id = ? AND bot_id = ? AND id > ? ORDER BY id DESC LIMIT 80',
+    d.id, req.user.id, botId, after,
   )).reverse().map((m) => ({
     id: Number(m.id), role: m.role, text: m.text, kind: m.kind, meta: m.meta ? JSON.parse(m.meta) : null, created: Number(m.created_at),
   }));
@@ -384,8 +502,11 @@ desktop.get('/state', botUser, wrap(async (req, res) => {
     .map((a) => ({ id: Number(a.id), summary: a.summary, created: Number(a.created_at) }));
   const paused = queue.some((q) => q.status === 'paused') || !!((await get('SELECT id FROM desktop_queue WHERE device_id = ? AND status = \'paused\'', d.id)));
   const frame = Number(d.preview_enabled) && latestPreview(d.id);
+  const busy = await all("SELECT DISTINCT bot_id FROM desktop_queue WHERE device_id = ? AND status IN ('queued','running')", d.id);
   res.json({
     device: publicDevice(d),
+    botId,
+    working: busy.map((r) => Number(r.bot_id)),
     messages,
     queue,
     approvals,
@@ -394,8 +515,8 @@ desktop.get('/state', botUser, wrap(async (req, res) => {
   });
 }));
 
-desktop.get('/preview', botUser, wrap(async (req, res) => {
-  const d = await ownDevice(req.user, req.query.deviceId);
+desktop.get('/preview', botAccess, wrap(async (req, res) => {
+  const d = await ownDevice(req.user, req.query.deviceId, req.device);
   if (!Number(d.preview_enabled)) throw new HttpError(404, t('Die Bildschirm-Vorschau ist auf dem PC aus.', 'Screen preview is off on the PC.'));
   const frame = latestPreview(d.id);
   if (!frame) throw new HttpError(404, t('Noch kein Bild. Der PC muss verbunden und die Vorschau an sein.', 'No picture yet. The PC must be connected and preview turned on.'));
@@ -405,8 +526,8 @@ desktop.get('/preview', botUser, wrap(async (req, res) => {
   res.send(buf);
 }));
 
-desktop.post('/queue', botUser, wrap(async (req, res) => {
-  const d = await ownDevice(req.user, req.body?.deviceId);
+desktop.post('/queue', botAccess, wrap(async (req, res) => {
+  const d = await ownDevice(req.user, req.body?.deviceId, req.device);
   const action = String(req.body?.action ?? '');
   const id = Number(req.body?.id);
   if (action === 'pause') {
@@ -431,8 +552,8 @@ desktop.post('/queue', botUser, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
-desktop.post('/approvals', botUser, wrap(async (req, res) => {
-  const d = await ownDevice(req.user, req.body?.deviceId);
+desktop.post('/approvals', botAccess, wrap(async (req, res) => {
+  const d = await ownDevice(req.user, req.body?.deviceId, req.device);
   const id = Number(req.body?.id);
   const decision = req.body?.allow === true || req.body?.decision === 'allow' ? 'allow' : 'deny';
   const row = await get("SELECT * FROM desktop_approvals WHERE id = ? AND device_id = ? AND user_id = ? AND status = 'pending'", id, d.id, req.user.id);
@@ -443,13 +564,14 @@ desktop.post('/approvals', botUser, wrap(async (req, res) => {
   res.json({ ok: true, decision });
 }));
 
-desktop.post('/messages', botUser, wrap(async (req, res) => {
-  const d = await ownDevice(req.user, req.body?.deviceId);
+desktop.post('/messages', botAccess, wrap(async (req, res) => {
+  const d = await ownDevice(req.user, req.body?.deviceId, req.device);
   const text = cleanText(req.body?.text, 4000);
   if (!text) throw new HttpError(400, t('Bitte schreib eine Nachricht.', 'Please write a message.'));
   if (!deviceOnline(d.id)) throw new HttpError(409, t('Der PC ist gerade nicht verbunden. Öffne ApeX auf dem Computer und prüfe, dass er online ist.', 'The PC is not connected right now. Open ApeX on the computer and check that it is online.'));
   const { enqueueBotMessage } = await import('./desktopBot.js');
-  const out = await enqueueBotMessage({ user: req.user, device: d, text });
+  const bot = await botFor(req.user.id, req.body?.botId);
+  const out = await enqueueBotMessage({ user: req.user, device: d, text, bot });
   res.json(out);
 }));
 

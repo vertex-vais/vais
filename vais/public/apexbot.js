@@ -8,6 +8,10 @@ let toastFn;
 let pollTimer;
 let previewTimer;
 let camStream;
+let bots = [];
+let botId = 0;
+let working = [];
+let lastLogSig = '';
 
 function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -43,7 +47,14 @@ export function initApexBot({ post, toast }) {
   $('#ab-scan')?.addEventListener('click', startScan);
   $('#ab-cam-stop')?.addEventListener('click', stopScan);
   $('#ab-chat-form')?.addEventListener('submit', onChat);
-  $('#ab-device')?.addEventListener('change', () => { loadChat(); startPreview(); });
+  $('#ab-text')?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) { e.preventDefault(); onChat(e); } });
+  $('#ab-bots')?.addEventListener('click', (e) => { const b = e.target.closest('[data-bot]'); if (b) selectBot(Number(b.dataset.bot)); });
+  $('#ab-newbot')?.addEventListener('click', () => { const f = $('#ab-newbot-form'); f.hidden = !f.hidden; if (!f.hidden) $('#ab-newbot-name').focus(); });
+  $('#ab-newbot-form')?.addEventListener('submit', onNewBot);
+  $('#ab-botedit')?.addEventListener('click', () => { const f = $('#ab-botedit-form'); f.hidden = !f.hidden; fillBotEdit(); });
+  $('#ab-botedit-form')?.addEventListener('submit', onSaveBot);
+  $('#ab-be-delete')?.addEventListener('click', onDeleteBot);
+  $('#ab-device')?.addEventListener('change', () => { lastLogSig = ''; loadChat(); startPreview(); });
   $('#ab-pcs')?.addEventListener('click', onPcsClick);
   $('#ab-approvals')?.addEventListener('click', onApprove);
   $('#apexbot')?.addEventListener('click', (e) => {
@@ -68,8 +79,95 @@ function openTab(name, { scroll = true } = {}) {
 }
 
 async function refreshAll() {
-  await Promise.all([loadDownloads(), loadPcs(), loadChat()]);
+  await Promise.all([loadDownloads(), loadPcs(), loadBots()]);
+  await loadChat();
   startPoll();
+}
+
+async function apiSend(method, url, body) {
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || t('Das hat nicht geklappt.', 'That did not work.'));
+  return data;
+}
+
+const curBot = () => bots.find((b) => b.id === botId) || bots[0] || { id: 0, name: 'ApeX', main: true, color: '#2563eb' };
+
+function paintBots() {
+  const ul = $('#ab-bots');
+  if (!ul) return;
+  ul.innerHTML = bots.map((b) => `<li><button type="button" class="ab-bot" data-bot="${b.id}" aria-current="${b.id === botId}">
+    <span class="ab-bav" style="background:${/^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#2563eb'}">${b.main ? '<img src="/icons/apex-512-v3.png" alt="">' : esc((b.name || '?').charAt(0).toUpperCase())}</span>
+    <span class="ab-bname">${esc(b.name)}</span>${working.includes(b.id) ? '<span class="ab-typing" aria-label="arbeitet"><i></i><i></i><i></i></span>' : ''}</button></li>`).join('');
+  const b = curBot();
+  const title = $('#ab-chat-title');
+  if (title) title.textContent = b.name;
+  const text = $('#ab-text');
+  if (text) text.placeholder = t(`Nachricht an ${b.name}`, `Message ${b.name}`);
+  const edit = $('#ab-botedit');
+  if (edit) edit.hidden = !!b.main;
+  if (b.main) { const f = $('#ab-botedit-form'); if (f) f.hidden = true; }
+  $('#apexbot')?.style.setProperty('--ab-bubble', /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '');
+}
+
+async function loadBots() {
+  try {
+    bots = (await apiGet('/api/desktop/bots')).bots || [];
+    if (!bots.some((b) => b.id === botId)) botId = 0;
+  } catch { bots = [{ id: 0, name: 'ApeX', main: true, color: '#2563eb' }]; }
+  paintBots();
+}
+
+function selectBot(id) {
+  botId = id;
+  lastLogSig = '';
+  $('#ab-botedit-form') && ($('#ab-botedit-form').hidden = true);
+  paintBots();
+  loadChat();
+}
+
+async function onNewBot(e) {
+  e.preventDefault();
+  const name = $('#ab-newbot-name').value.trim();
+  if (!name) { toastFn(t('Bitte gib dem Bot einen Namen.', 'Please give the bot a name.')); return; }
+  try {
+    const { bot } = await apiSend('POST', '/api/desktop/bots', { name, description: $('#ab-newbot-desc').value.trim() });
+    $('#ab-newbot-name').value = '';
+    $('#ab-newbot-desc').value = '';
+    $('#ab-newbot-form').hidden = true;
+    await loadBots();
+    selectBot(bot.id);
+  } catch (err) { toastFn(err.message); }
+}
+
+function fillBotEdit() {
+  const b = curBot();
+  $('#ab-be-name').value = b.name || '';
+  $('#ab-be-title').value = b.title || '';
+  $('#ab-be-instr').value = b.instructions || '';
+}
+
+async function onSaveBot(e) {
+  e.preventDefault();
+  const b = curBot();
+  if (b.main) return;
+  try {
+    await apiSend('PATCH', `/api/desktop/bots/${b.id}`, { name: $('#ab-be-name').value, title: $('#ab-be-title').value, instructions: $('#ab-be-instr').value });
+    $('#ab-botedit-form').hidden = true;
+    toastFn(t('Gespeichert.', 'Saved.'));
+    await loadBots();
+  } catch (err) { toastFn(err.message); }
+}
+
+async function onDeleteBot() {
+  const b = curBot();
+  if (b.main || !confirm(t(`${b.name} löschen?`, `Delete ${b.name}?`))) return;
+  try {
+    await apiSend('DELETE', `/api/desktop/bots/${b.id}`);
+    botId = 0;
+    await loadBots();
+    selectBot(0);
+  } catch (err) { toastFn(err.message); }
 }
 
 async function apiGet(url) {
@@ -164,7 +262,7 @@ async function loadPcs() {
     box.innerHTML = `<ul class="ab-device-list">${devices.map((d) => `<li>
       <span class="ab-dev-dot ${d.online ? 'on' : ''}" aria-hidden="true"></span>
       <span><b></b><small>${d.online ? t('online', 'online') : t('offline', 'offline')} · ${t('verbunden', 'connected')} ${fmt(d.created)}${d.lastSeen ? ` · ${t('zuletzt', 'last seen')} ${fmt(d.lastSeen)}` : ''}${d.preview ? ` · ${t('Vorschau an', 'preview on')}` : ''}</small></span>
-      <button type="button" class="btn ghost-btn small" data-ab-out="${d.id}">${t('Trennen', 'Disconnect')}</button>
+      <button type="button" class="btn ghost-btn small" data-ab-out="${d.id}">${t('Entkoppeln', 'Unpair')}</button>
     </li>`).join('')}</ul>`;
     devices.forEach((d, i) => { const b = box.querySelectorAll('li b')[i]; if (b) b.textContent = d.name; });
     fillDeviceSelect(devices);
@@ -185,10 +283,10 @@ function fillDeviceSelect(devices) {
 async function onPcsClick(e) {
   const btn = e.target.closest('[data-ab-out]');
   if (!btn) return;
-  if (!confirm(t('Diesen PC trennen? ApeX kann ihn dann nicht mehr erreichen.', 'Disconnect this PC? ApeX can no longer reach it.'))) return;
+  if (!confirm(t('Diesen PC entkoppeln? Sein Schlüssel wird ungültig und ApeX kann ihn nicht mehr erreichen.', 'Unpair this PC? Its key becomes invalid and ApeX can no longer reach it.'))) return;
   try {
     await postFn('/api/desktop/devices/revoke', { id: Number(btn.dataset.abOut) });
-    toastFn(t('PC getrennt.', 'PC disconnected.'));
+    toastFn(t('PC entkoppelt.', 'PC unpaired.'));
     loadPcs();
     loadChat();
   } catch (err) { toastFn(err.message); }
@@ -281,7 +379,11 @@ async function loadChat() {
       online.classList.toggle('on', !!dev.online);
       online.textContent = dev.online ? t('PC online', 'PC online') : t('PC offline', 'PC offline');
     }
-    const state = await apiGet(`/api/desktop/state?deviceId=${id}`);
+    const state = await apiGet(`/api/desktop/state?deviceId=${id}&botId=${botId}`);
+    if (Number(state.botId ?? 0) !== botId) return;
+    const before = working.join();
+    working = state.working || [];
+    if (before !== working.join()) paintBots();
     paintLog(state.messages || []);
     paintApprovals(state.approvals || []);
     const wrap = $('#ab-preview-wrap');
@@ -296,12 +398,22 @@ async function loadChat() {
 function paintLog(messages) {
   const log = $('#ab-log');
   if (!log) return;
-  log.innerHTML = (messages || []).map((m) => {
-    const kind = m.role === 'user' ? 'user' : (m.role === 'action' || m.kind === 'log' || m.role === 'system') ? 'action' : 'bot';
-    return `<li class="ab-msg ${kind}"><span class="ab-role">${kind === 'user' ? t('Du', 'You') : kind === 'action' ? t('Aktion', 'Action') : 'ApeX'}</span><div class="ab-body"></div></li>`;
-  }).join('');
+  const busy = working.includes(botId);
+  const sig = JSON.stringify([botId, (messages || []).map((m) => m.id), busy]);
+  if (sig === lastLogSig) return;
+  lastLogSig = sig;
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+  const b = curBot();
+  const rows = (messages || []).map((m) => {
+    const kind = m.role === 'user' ? 'user' : (m.role === 'action' || m.kind === 'log' || m.kind === 'approval' || m.role === 'system') ? 'action' : 'bot';
+    return `<li class="ab-msg ${kind}"><span class="ab-role">${kind === 'user' ? t('Du', 'You') : kind === 'action' ? t('Aktion', 'Action') : esc(b.name)}</span><div class="ab-body"></div></li>`;
+  });
+  if (busy) rows.push(`<li class="ab-msg bot"><span class="ab-typing" aria-label="${t('arbeitet', 'working')}"><i></i><i></i><i></i></span></li>`);
+  if (!rows.length) rows.push(`<li class="ab-empty-chat">${b.main ? t('Schreib ApeX, was er auf deinem PC tun soll. Vor jeder Aktion wirst du gefragt.', 'Tell ApeX what to do on your PC. You are asked before every action.') : esc(b.description || t(`Das ist der Anfang deines Chats mit ${b.name}.`, `This is the start of your chat with ${b.name}.`))}</li>`);
+  log.innerHTML = rows.join('');
   [...log.querySelectorAll('.ab-body')].forEach((el, i) => { el.textContent = messages[i].text || messages[i].content || ''; });
-  log.scrollTop = log.scrollHeight;
+  if (nearBottom || !log.dataset.seen) log.scrollTop = log.scrollHeight;
+  log.dataset.seen = '1';
 }
 
 function paintApprovals(rows) {
@@ -336,8 +448,10 @@ async function onChat(e) {
   if (!text) return;
   const deviceId = Number($('#ab-device').value);
   try {
-    await postFn('/api/desktop/messages', { deviceId, text });
+    await postFn('/api/desktop/messages', { deviceId, text, botId });
     $('#ab-text').value = '';
+    if (!working.includes(botId)) { working = [...working, botId]; paintBots(); }
+    lastLogSig = '';
     await loadChat();
   } catch (err) { toastFn(err.message); }
 }
@@ -358,7 +472,7 @@ function startPoll() {
     if ($('#apexbot')?.hidden) return;
     loadPcs();
     loadChat();
-  }, 2500);
+  }, 2000);
   startPreview();
 }
 

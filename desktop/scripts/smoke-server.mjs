@@ -46,8 +46,49 @@ const server = http.createServer(async (req, res) => {
     pending.delete(body.pairId);
     return json(res, 200, { token, device: 'CI-Windows' });
   }
+  // ApeX-Bot-API für das Hauptfenster (Geräte-Schlüssel im Header Pflicht)
+  if (url.pathname.startsWith('/api/desktop/') && !/^Bearer apxd_/.test(req.headers.authorization || '')) return json(res, 401, { error: 'kein Schlüssel' });
+  if (url.pathname === '/api/desktop/bots' && req.method === 'GET') return json(res, 200, { bots });
+  if (url.pathname === '/api/desktop/bots' && req.method === 'POST') {
+    const bot = { id: bots.length, name: String(body.name || 'Bot'), title: '', description: String(body.description || ''), instructions: '', color: body.color || '#22c55e', main: false };
+    bots.push(bot);
+    return json(res, 200, { bot });
+  }
+  if (url.pathname.startsWith('/api/desktop/bots/') && req.method === 'PATCH') {
+    const b = bots.find((x) => x.id === Number(url.pathname.split('/').pop()));
+    if (!b || b.main) return json(res, 400, { error: 'nein' });
+    Object.assign(b, body);
+    return json(res, 200, { bot: b });
+  }
+  if (url.pathname === '/api/desktop/state') {
+    const botId = Number(url.searchParams.get('botId')) || 0;
+    return json(res, 200, { botId, messages: messages.filter((m) => m.botId === botId), working: [...working], approvals: [], queue: [] });
+  }
+  if (url.pathname === '/api/desktop/messages' && req.method === 'POST') {
+    const botId = Number(body.botId) || 0;
+    messages.push({ id: messages.length + 1, botId, role: 'user', text: String(body.text), kind: 'text', created: Date.now() });
+    working.add(botId);
+    setTimeout(() => {
+      working.delete(botId);
+      messages.push({ id: messages.length + 1, botId, role: 'assistant', text: 'Smoke-Antwort: Alles klar, ich bin bereit.', kind: 'text', created: Date.now() });
+    }, 2000);
+    return json(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/desktop/self/unpair' && req.method === 'POST') {
+    for (const ws of sockets) ws.close();
+    return json(res, 200, { ok: true });
+  }
   return json(res, 404, { error: 'not found' });
 });
+const bots = [
+  { id: 0, name: 'ApeX', title: 'Haupt-Bot', description: 'Dein ApeX – arbeitet auf deinem PC, wenn du es erlaubst.', instructions: '', color: '#2563eb', main: true },
+  { id: 1, name: 'Schreib-Profi', title: 'Texte', description: 'Formuliert Mails und Posts.', instructions: 'Kurz und freundlich.', color: '#ec4899', main: false },
+];
+const messages = [
+  { id: 900, botId: 1, role: 'user', text: 'Schreib eine kurze Absage für Freitag.', kind: 'text', created: Date.now() - 3600_000 },
+  { id: 901, botId: 1, role: 'assistant', text: 'Klar: „Hallo Tom, Freitag klappt bei mir leider nicht. Wollen wir nächste Woche schauen?“', kind: 'text', created: Date.now() - 3590_000 },
+];
+const working = new Set();
 
 const wss = new WebSocketServer({ noServer: true });
 server.on('upgrade', (req, socket, head) => {
@@ -60,7 +101,7 @@ wss.on('connection', (ws) => {
     let msg;
     try { msg = JSON.parse(String(data)); } catch { return; }
     if (msg.type === 'hello') {
-      ws.send(JSON.stringify({ type: 'welcome', user: 'ci@example.com', device: 'CI-Windows', permission: msg.permission || 'ask' }));
+      ws.send(JSON.stringify({ type: 'welcome', user: 'ci@example.com', device: 'CI-PC', permission: msg.permission || 'ask' }));
       ws.send(JSON.stringify({ type: 'status', status: 'thinking', task: 'Smoke' }));
       ws.send(JSON.stringify({ type: 'control.begin', task: 'Smoke-Chat' }));
     }

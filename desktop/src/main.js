@@ -1,7 +1,6 @@
-// ApeX Desktop – Aussehen wie openbot.run:
-// Status-Pille mit Text + Spinner, blauer Rahmen um das aktive Fenster plus ApeX-Zeiger,
-// Charakter-Avatar, Aktionslog, Aufgaben, Erklär-Start mit großem Not-Aus, QR-Kopplung,
-// Bildschirm-Vorschau nur nach Einschalten auf dem PC, Berechtigungen (Standard: fragen).
+// ApeX Desktop – Hauptfenster im Aufbau von OpenBot (Icon-Leiste, Bots-Liste, Chat, Bot-Einstellungen),
+// Onboarding (Sprache → Koppeln), Chat direkt in der App über die ApeX-API mit dem Geräte-Schlüssel.
+// Während der Steuerung: Status-Pille, blauer Rahmen, ApeX-Zeiger, Freigaben, Not-Aus, Vorschau nur nach Einschalten.
 const { app, BrowserWindow, screen, globalShortcut, ipcMain, dialog, Menu, Tray, nativeImage, shell } = require('electron');
 const { join } = require('node:path');
 const { writeFileSync, mkdirSync } = require('node:fs');
@@ -29,8 +28,7 @@ function webPrefs(extra = {}) {
   return { contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: allowDevtools, ...extra };
 }
 
-let dock = null;
-let chat = null;
+let win = null;
 let pill = null;
 let panel = null;
 let cursorWin = null;
@@ -49,11 +47,14 @@ let pairAbort = null;
 const secure = { ...webPrefs(), preload: PRELOAD };
 function publicState() {
   const s = settings.load();
-  return { ...state, askEachAction: settings.permissionOf(s) === 'ask', permission: settings.permissionOf(s), previewEnabled: !!s.previewEnabled };
+  return {
+    ...state, askEachAction: settings.permissionOf(s) === 'ask', permission: settings.permissionOf(s), previewEnabled: !!s.previewEnabled,
+    onboarded: !!s.onboarded, lang: s.lang === 'en' ? 'en' : 'de', version: app.getVersion(), device: state.device || pairing.deviceName(s.deviceName),
+  };
 }
 function push() {
   const s = publicState();
-  for (const w of [dock, pill, panel]) if (w && !w.isDestroyed()) w.webContents.send('state', s);
+  for (const w of [win, pill, panel]) if (w && !w.isDestroyed()) w.webContents.send('state', s);
 }
 function addLog(line) {
   state.log = [...state.log, line].slice(-80);
@@ -61,35 +62,30 @@ function addLog(line) {
   push();
 }
 
-function createDock() {
+function createMain({ show = true } = {}) {
+  if (win && !win.isDestroyed()) { if (show) { win.show(); win.focus(); } return win; }
   const { workArea } = screen.getPrimaryDisplay();
-  dock = new BrowserWindow({
-    width: 84, height: 84, x: workArea.x + workArea.width - 96, y: workArea.y + Math.round(workArea.height * 0.55),
-    frame: false, transparent: true, resizable: false, skipTaskbar: true, alwaysOnTop: true, hasShadow: false,
+  const width = Math.min(1280, workArea.width - 40);
+  const height = Math.min(820, workArea.height - 40);
+  win = new BrowserWindow({
+    width, height, minWidth: 860, minHeight: 560, show: false, title: 'ApeX', icon: ICON, backgroundColor: '#000000',
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' }
+      : { titleBarStyle: 'hidden', titleBarOverlay: { color: '#000000', symbolColor: '#e6e6e9', height: 36 } }),
     webPreferences: secure,
   });
-  dock.setAlwaysOnTop(true, 'floating');
-  dock.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
-  dock.loadFile(R('dock.html'));
+  win.setMenu(null);
+  win.loadFile(R('app.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.once('ready-to-show', () => { if (show && !SMOKE) win.show(); });
+  // Schließen = in den Infobereich (ApeX bleibt für Aufträge erreichbar). Beenden über das Tray-Menü.
+  win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); } });
+  win.on('closed', () => { win = null; });
+  return win;
 }
-
-function createChat() {
-  const { workArea } = screen.getPrimaryDisplay();
-  const s = settings.load();
-  chat = new BrowserWindow({
-    width: 400, height: 620, x: workArea.x + workArea.width - 420, y: workArea.y + workArea.height - 640,
-    show: false, frame: false, resizable: true, skipTaskbar: true, alwaysOnTop: true, roundedCorners: true,
-    backgroundColor: '#000000', title: 'ApeX',
-    webPreferences: webPrefs({ partition: 'persist:apex' }),
-  });
-  chat.setAlwaysOnTop(true, 'floating');
-  chat.loadURL(`${s.server}/#apex-bot`);
-  chat.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-  chat.webContents.on('will-navigate', (e, url) => {
-    if (new URL(url).origin !== new URL(s.server).origin) { e.preventDefault(); shell.openExternal(url); }
-  });
-  chat.on('blur', () => { if (!chat.webContents.isDevToolsOpened()) chat.hide(); });
-}
+let quitting = false;
+app.on('before-quit', () => { quitting = true; });
 
 function createPill() {
   const { bounds } = screen.getPrimaryDisplay();
@@ -260,12 +256,12 @@ function startConnection() {
 }
 
 async function onServer(msg) {
-  if (msg.type === 'welcome') { state.user = msg.user; push(); return; }
+  if (msg.type === 'welcome') { state.user = msg.user; if (msg.device) state.device = msg.device; push(); return; }
   if (msg.type === 'ping') { conn?.send(JSON.stringify({ type: 'pong' })); return; }
   if (msg.type === 'status') { if (!state.controlling || msg.status === 'controlling') setStatus(msg.status, msg.task); return; }
   if (msg.type === 'control.begin') { beginControl(msg.task); return; }
   if (msg.type === 'control.end') { endControl(); return; }
-  if (msg.type === 'revoked') { settings.setToken(null); state.paired = false; conn?.close(); conn = null; applyPreview(false, { announce: false }); push(); return; }
+  if (msg.type === 'revoked') { forgetPairing(); createMain(); return; }
   if (msg.type === 'invalid') { conn?.send(result(msg.id, false, msg.error)); return; }
   if (msg.type === 'queue') {
     if (msg.action === 'cancel' || msg.action === 'pause') { if (state.controlling && msg.action === 'cancel') emergencyStop('Warteschlange'); }
@@ -301,10 +297,47 @@ async function onServer(msg) {
   }
 }
 
-ipcMain.on('chat:toggle', () => {
-  if (!chat || chat.isDestroyed()) createChat();
-  if (chat.isVisible()) chat.hide(); else { chat.show(); chat.focus(); }
-});
+ipcMain.on('chat:toggle', () => createMain());
+// Brücke zur ApeX-API: nur /api/desktop/…, Schlüssel bleibt im Hauptprozess.
+async function callApi(method, path, body) {
+  const m = String(method || 'GET').toUpperCase();
+  if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(m)) throw new Error('Methode nicht erlaubt');
+  if (typeof path !== 'string' || !/^\/api\/desktop\/[\w/?=&.-]*$/.test(path) || path.includes('..')) throw new Error('Pfad nicht erlaubt');
+  const token = settings.getToken();
+  if (!token) return { status: 401, data: { error: 'Nicht gekoppelt.' } };
+  const s = settings.load();
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20_000);
+  try {
+    const res = await fetch(new URL(path, s.server), {
+      method: m, signal: ctrl.signal,
+      headers: { Authorization: `Bearer ${token}`, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      body: body !== undefined && m !== 'GET' ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && /\/api\/desktop\/(bots|state)/.test(path)) forgetPairing();
+    return { status: res.status, data };
+  } catch {
+    return { status: 503, data: { error: s.lang === 'en' ? 'ApeX cannot be reached right now.' : 'ApeX ist gerade nicht erreichbar.' } };
+  } finally { clearTimeout(timer); }
+}
+ipcMain.handle('api:call', (_e, method, path, body) => callApi(method, path, body));
+ipcMain.handle('lang:set', (_e, lang) => { const s = settings.load(); s.lang = lang === 'en' ? 'en' : 'de'; settings.save(s); push(); return s.lang; });
+ipcMain.handle('onboard:reset', () => { const s = settings.load(); s.onboarded = false; settings.save(s); pairAbort?.abort(); state.pairing = null; push(); return true; });
+ipcMain.on('open:web', () => shell.openExternal(`${settings.load().server}/#apex-bot`));
+ipcMain.on('open:updates', () => shell.openExternal('https://github.com/vertex-vais/vais/releases'));
+
+function forgetPairing() {
+  settings.setToken(null); conn?.close(); conn = null; state.paired = false; state.online = 'offline';
+  applyPreview(false, { announce: false });
+  push();
+}
+async function unpairNow() {
+  // Serverseitig widerrufen (Schlüssel wird ungültig), dann lokal vergessen – auch wenn der Server nicht erreichbar ist.
+  const r = await callApi('POST', '/api/desktop/self/unpair', {}).catch(() => null);
+  forgetPairing();
+  return { ok: true, server: r?.status === 200 };
+}
 ipcMain.on('panel:toggle', () => {
   const w = createPanel();
   if (w.isVisible()) w.hide(); else { w.show(); w.focus(); push(); }
@@ -335,7 +368,7 @@ ipcMain.handle('onboard:done', () => {
   const s = settings.load();
   s.onboarded = true;
   settings.save(s);
-  openPairWindow();
+  push();
   return true;
 });
 ipcMain.handle('queue:local', (_e, action) => {
@@ -360,19 +393,8 @@ ipcMain.handle('pair:start', async () => {
   }
 });
 ipcMain.on('pair:cancel', () => { pairAbort?.abort(); state.pairing = null; push(); });
-ipcMain.handle('pair:remove', () => { settings.setToken(null); conn?.close(); conn = null; state.paired = false; applyPreview(false, { announce: false }); push(); return true; });
+ipcMain.handle('pair:remove', () => unpairNow());
 
-function openPairWindow() {
-  const w = new BrowserWindow({ width: 420, height: 640, resizable: false, title: 'ApeX koppeln', webPreferences: secure, icon: ICON });
-  w.setMenu(null);
-  w.loadFile(R('pair.html'));
-}
-
-function openOnboard() {
-  const w = new BrowserWindow({ width: 520, height: 720, resizable: false, title: 'Willkommen bei ApeX', webPreferences: secure, icon: ICON });
-  w.setMenu(null);
-  w.loadFile(R('onboard.html'));
-}
 
 function setPerm(value) {
   const s = settings.load();
@@ -386,9 +408,7 @@ function setPerm(value) {
 function rebuildTray() {
   const s = settings.load();
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Chat öffnen', click: () => ipcMain.emit('chat:toggle') },
-    { label: 'Aktivitäten', click: () => ipcMain.emit('panel:toggle') },
-    { label: 'Mit ApeX koppeln …', click: openPairWindow },
+    { label: 'ApeX öffnen', click: () => createMain() },
     { type: 'separator' },
     { label: 'Nur Arbeitsordner', type: 'radio', checked: settings.permissionOf(s) === 'workspace', click: () => setPerm('workspace') },
     { label: 'Vor jeder Aktion fragen', type: 'radio', checked: settings.permissionOf(s) === 'ask', click: () => setPerm('ask') },
@@ -423,14 +443,13 @@ app.whenReady().then(async () => {
       ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }])
       : null);
   }
-  if (process.platform === 'darwin') app.dock?.hide();
   state.permission = settings.permissionOf();
   state.previewEnabled = !!settings.load().previewEnabled;
-  createDock();
   createPill();
-  if (!SMOKE) createChat();
+  createMain({ show: !SMOKE });
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 18, height: 18 }));
   tray.setToolTip('ApeX');
+  tray.on('click', () => createMain());
   rebuildTray();
   ipcMain.on('perm', (_e, value) => {
     const s = settings.load();
@@ -445,17 +464,24 @@ app.whenReady().then(async () => {
   screen.on('display-added', () => state.controlling && showOverlays(true));
   screen.on('display-removed', () => state.controlling && showOverlays(true));
   if (SMOKE) return runSmoke();
-  if (!settings.load().onboarded) openOnboard();
-  else if (settings.getToken()) startConnection();
-  else openPairWindow();
+  if (settings.getToken()) startConnection();
 });
 
 app.on('will-quit', () => { globalShortcut.unregisterAll(); preview.stopPreview(); conn?.close(); });
 app.on('window-all-closed', (e) => e.preventDefault());
 if (!app.requestSingleInstanceLock()) app.quit();
+app.on('second-instance', () => createMain());
 
 async function runSmoke() {
-  const out = { start: false, pairCode: false, qr: false, chat: false, stop: false, preview: false };
+  const out = { start: false, pairCode: false, qr: false, chat: false, stop: false, preview: false, ui: false, uiChat: false, unpair: false };
+  const shotDir = process.env.APEX_SMOKE_OUT || join(app.getPath('temp'), 'apex-smoke');
+  mkdirSync(shotDir, { recursive: true });
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const js = (code) => win.webContents.executeJavaScript(code, true);
+  const shot = async (name) => {
+    try { const img = await win.webContents.capturePage(); writeFileSync(join(shotDir, `ui-${name}.png`), img.toPNG()); } catch (err) { console.error('Screenshot', name, err.message); }
+  };
+  const until = async (code, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end) { if (await js(code).catch(() => false)) return true; await wait(150); } return false; };
   const report = (ok) => {
     const dir = process.env.APEX_SMOKE_OUT || join(app.getPath('temp'), 'apex-smoke');
     mkdirSync(dir, { recursive: true });
@@ -463,18 +489,53 @@ async function runSmoke() {
     app.exit(ok ? 0 : 1);
   };
   try {
-    out.start = !!(dock && pill);
+    out.start = !!(win && pill);
+    win.setSize(1280, 800);
+    win.showInactive?.();
+    await until("!!document.getElementById('ob-lang') && !document.getElementById('ob-lang').hidden");
+    await wait(400);
+    await shot('01-onboarding-sprache');
+    await js("document.getElementById('ob-lang-next').click()");
+    await until("!document.getElementById('ob-pair').hidden");
     const s = settings.load();
     const p = await pairing.start(s.server, `CI-${process.platform}`);
     out.pairCode = /^\d{6}$/.test(p.code);
     out.qr = typeof p.qrDataUrl === 'string' && p.qrDataUrl.startsWith('data:image');
     state.pairing = { code: p.code, expiresAt: p.expiresAt, qrDataUrl: p.qrDataUrl };
     push();
+    await wait(500);
+    await shot('02-onboarding-koppeln');
     const tok = await pairing.waitForToken(s.server, p, { every: 200 });
     settings.setToken(tok.token);
     startConnection();
     await new Promise((r) => setTimeout(r, 800));
     out.chat = state.online === 'online' || state.paired;
+    out.ui = await until("!document.getElementById('shell').hidden && document.querySelectorAll('.bot-row').length >= 2", 10000);
+    await wait(600);
+    await shot('03-hauptfenster');
+    await js("document.getElementById('input').value='Hallo ApeX, kurzer Test aus dem Smoke'; document.getElementById('composer').requestSubmit()");
+    await until("!!document.querySelector('#msgs .dots')", 5000);
+    await shot('04-bot-arbeitet');
+    out.uiChat = await until("[...document.querySelectorAll('#msgs .msg.bot')].some(e => /Smoke-Antwort/.test(e.textContent))", 10000);
+    await shot('05-chat-antwort');
+    await js("document.getElementById('toggle-settings').click()");
+    await wait(500);
+    await shot('06-bot-einstellungen');
+    await js("document.getElementById('side').hidden = true; document.getElementById('new-bot-btn').click()");
+    await wait(500);
+    await shot('07-neuer-bot');
+    await js("document.getElementById('nb-name').value='Recherche'; document.getElementById('nb-create').click()");
+    await until("[...document.querySelectorAll('.bot-row b')].some(e => e.textContent === 'Recherche')", 5000);
+    await js("document.getElementById('rail-settings').click()");
+    await wait(400);
+    await shot('08-einstellungen');
+    await js("document.querySelector('[data-sec=account].set-link').click()");
+    await wait(300);
+    await shot('09-einstellungen-konto');
+    await js("document.getElementById('set-close').click(); document.getElementById('rail-account').click()");
+    await wait(300);
+    await shot('10-konto-menue');
+    await js("document.body.click()");
     beginControl('Smoke-Test');
     addLog('Smoke: Steuerung gestartet');
     emergencyStop('Smoke');
@@ -483,7 +544,10 @@ async function runSmoke() {
     await new Promise((r) => setTimeout(r, 600));
     out.preview = !!settings.load().previewEnabled;
     applyPreview(false);
-    const ok = out.start && out.pairCode && out.qr && out.chat && out.stop && out.preview;
+    const r = await unpairNow();
+    out.unpair = r.server && !settings.getToken() && await until("!document.getElementById('ob-pair').hidden", 4000);
+    await shot('11-nach-entkoppeln');
+    const ok = out.start && out.pairCode && out.qr && out.chat && out.stop && out.preview && out.ui && out.uiChat && out.unpair;
     report(ok);
   } catch (err) {
     out.error = String(err.message || err);
