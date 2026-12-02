@@ -84,19 +84,46 @@ async function loadDownloads() {
   if (!box) return;
   try {
     const data = await apiGet('/api/desktop/downloads');
-    const items = [
-      { key: 'windows', title: 'Windows', hint: t('Empfohlen. Installer (.exe).', 'Recommended. Installer (.exe).'), cta: t('Für Windows herunterladen', 'Download for Windows'), cls: 'ab-dl-win' },
-      { key: 'linux', title: 'Linux', hint: t('AppImage (x64). Nach dem Download: chmod +x, dann starten.', 'AppImage (x64). After download: chmod +x, then run.'), cta: t('Linux-AppImage herunterladen', 'Download Linux AppImage'), cls: 'ab-dl-linux' },
-      { key: 'linuxDeb', title: 'Linux (.deb)', hint: t('Debian/Ubuntu-Paket (x64).', 'Debian/Ubuntu package (x64).'), cta: t('Linux .deb herunterladen', 'Download Linux .deb'), cls: '' },
-      { key: 'mac', title: 'macOS', hint: t('Apple-Chip (arm64). Installer (.dmg).', 'Apple silicon (arm64). Installer (.dmg).'), cta: 'macOS', cls: '' },
-    ];
-    box.innerHTML = items.map(({ key, title, hint, cta, cls }) => {
+    const card = ({ key, title, hint, cta, cls }) => {
       const d = data?.[key];
       if (d?.ok && d?.url) {
         return `<a class="ab-dl${cls ? ' ' + cls : ''}" href="${esc(d.url)}" rel="noopener"><b>${esc(cta || title)}</b><small>${esc(d.name || hint)}</small></a>`;
       }
       return `<div class="ab-dl soon"><b>${esc(title)}</b><small>${t('bald verfügbar', 'coming soon')} · ${esc(hint)}</small></div>`;
-    }).join('');
+    };
+    const win = { key: 'windows', title: 'Windows', hint: t('Empfohlen. Installer (.exe).', 'Recommended. Installer (.exe).'), cta: t('Für Windows herunterladen', 'Download for Windows'), cls: 'ab-dl-win' };
+    const mac = { key: 'mac', title: 'macOS', hint: t('Apple-Chip (arm64). Installer (.dmg).', 'Apple silicon (arm64). Installer (.dmg).'), cta: 'macOS', cls: '' };
+    const files = [
+      ['linux', 'AppImage x64'], ['linuxArm64', 'AppImage arm64'], ['linuxDeb', '.deb x64'], ['linuxDebArm64', '.deb arm64'],
+    ].filter(([k]) => data?.[k]?.ok && data[k].url)
+      .map(([k, label]) => `<a href="${esc(data[k].url)}" rel="noopener">${esc(label)}</a>`).join(' · ');
+    const cmd = `curl -fsSL ${location.origin}/install.sh | bash`;
+    const linux = `<div class="ab-dl ab-dl-linux">
+      <b>Linux</b>
+      <small>${t('Ein Befehl im Terminal – Debian, Ubuntu, Raspberry Pi OS (64-bit), x64 und arm64:', 'One command in the terminal – Debian, Ubuntu, Raspberry Pi OS (64-bit), x64 and arm64:')}</small>
+      <div class="ab-cmd"><code id="ab-linux-cmd">${esc(cmd)}</code><button type="button" class="btn ghost-btn small" id="ab-linux-copy">${t('Kopieren', 'Copy')}</button></div>
+      ${files ? `<small class="ab-dl-files">${t('Oder Datei laden:', 'Or download a file:')} ${files}</small>` : ''}
+    </div>`;
+    box.innerHTML = [card(win), linux, card(mac)].join('');
+    $('#ab-linux-copy', box)?.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(cmd);
+      } catch {
+        const ta = document.createElement('textarea');
+        ta.value = cmd;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch { /* egal */ }
+        ta.remove();
+      }
+      const btn = $('#ab-linux-copy');
+      if (btn) {
+        btn.textContent = t('Kopiert ✓', 'Copied ✓');
+        setTimeout(() => { btn.textContent = t('Kopieren', 'Copy'); }, 2000);
+      }
+    });
   } catch {
     box.innerHTML = `<div class="ab-dl soon"><b>Windows</b><small>${t('bald verfügbar', 'coming soon')}</small></div><div class="ab-dl soon"><b>Linux</b><small>${t('bald verfügbar', 'coming soon')}</small></div><div class="ab-dl soon"><b>macOS</b><small>${t('bald verfügbar', 'coming soon')}</small></div>`;
   }

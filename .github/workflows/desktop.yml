@@ -7,10 +7,12 @@ on:
   push:
     paths:
       - 'desktop/**'
+      - 'vais/public/install.sh'
       - '.github/workflows/desktop.yml'
   pull_request:
     paths:
       - 'desktop/**'
+      - 'vais/public/install.sh'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 
@@ -83,6 +85,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends xvfb libgtk-3-0 libnotify4 libnss3 libxss1 libasound2t64 libxtst6 libgbm1 libdrm2 libx11-xcb1 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2
       - run: npm ci
       - run: npm run lint && npm test
+      - name: Shellcheck (Installer-Skript)
+        working-directory: .
+        run: shellcheck -s bash vais/public/install.sh desktop/scripts/ci-install-test.sh
       - name: Smoke (Start, Code+QR, Chat, Not-Aus, Vorschau)
         run: xvfb-run -a npm run smoke
         env:
@@ -90,7 +95,7 @@ jobs:
           ELECTRON_DISABLE_SANDBOX: '1'
 
   build-linux:
-    name: Installer (Linux)
+    name: Installer (Linux x64 + arm64)
     needs: test-linux
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -109,8 +114,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends fakeroot xz-utils dpkg
-      - name: AppImage und .deb bauen
+      - name: AppImage und .deb bauen (x64)
         run: npm run dist:linux
+      - name: AppImage und .deb bauen (arm64, z. B. Raspberry Pi)
+        run: npm run dist:linux:arm64
+      - name: Alle vier Pakete vorhanden?
+        run: |
+          for f in ApeX-*-linux-x64.AppImage ApeX-*-linux-x64.deb ApeX-*-linux-arm64.AppImage ApeX-*-linux-arm64.deb; do
+            ls dist/$f >/dev/null || { echo "Fehlt: $f"; exit 1; }
+          done
+          ls -lh dist/*.AppImage dist/*.deb
       - uses: actions/upload-artifact@v4
         with:
           name: ApeX-Linux
@@ -118,6 +131,51 @@ jobs:
             desktop/dist/*.AppImage
             desktop/dist/*.deb
           if-no-files-found: error
+
+  install-test:
+    name: Ein-Befehl-Installer (${{ matrix.arch }}, ${{ matrix.image }}${{ matrix.flag }})
+    needs: build-linux
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, arch: x64, image: 'debian:12', flag: '' }
+          - { runner: ubuntu-latest, arch: x64, image: 'ubuntu:24.04', flag: '' }
+          - { runner: ubuntu-latest, arch: x64, image: 'debian:12', flag: ' --appimage' }
+          - { runner: ubuntu-24.04-arm, arch: arm64, image: 'debian:12', flag: '' }
+          - { runner: ubuntu-24.04-arm, arch: arm64, image: 'ubuntu:24.04', flag: '' }
+          - { runner: ubuntu-24.04-arm, arch: arm64, image: 'debian:12', flag: ' --appimage' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Smoke-Server vorbereiten
+        working-directory: desktop
+        run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: ApeX-Linux
+          path: art
+      - name: Smoke-Server starten
+        working-directory: desktop
+        run: |
+          PORT=18765 node scripts/smoke-server.mjs > ../smoke-server.log 2>&1 &
+          for i in $(seq 1 50); do grep -q SMOKE_PORT ../smoke-server.log && break; sleep 0.2; done
+          cat ../smoke-server.log
+      - name: Installieren wie ein Nutzer (curl | bash) und App starten
+        run: |
+          mkdir -p out && chmod 777 out
+          chmod -R a+rX art
+          docker run --rm --network host \
+            --security-opt seccomp=unconfined --security-opt apparmor=unconfined \
+            -v "$PWD/art:/art:ro" -v "$PWD/out:/out" \
+            -v "$PWD/vais/public/install.sh:/install.sh:ro" \
+            -v "$PWD/desktop/scripts/ci-install-test.sh:/ci.sh:ro" \
+            -e SMOKE_PORT=18765 \
+            "${{ matrix.image }}" bash /ci.sh${{ matrix.flag }}
 
   test-macos:
     name: Test (macOS, zweitrangig)
@@ -169,9 +227,9 @@ jobs:
           if-no-files-found: warn
 
   release:
-    name: GitHub-Release (Windows zuerst, dann Linux)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success'
-    needs: [build-windows, build-linux]
+    name: GitHub-Release (Windows zuerst, dann Linux x64 + arm64)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.install-test.result == 'success'
+    needs: [build-windows, build-linux, install-test]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -193,7 +251,7 @@ jobs:
           printf 'Lade hoch:\n'; printf ' - %s\n' "${files[@]}"
           notes=$(printf '%s\n' "ApeX Desktop ${tag}" "" \
             "- Windows: Installer (.exe), höchste Priorität. Unsigniert – bei SmartScreen „Weitere Informationen“ → „Trotzdem ausführen“." \
-            "- Linux: AppImage und .deb (x64). AppImage: Datei ausführbar machen (chmod +x) und starten." \
+            "- Linux: AppImage und .deb für x64 und arm64 (Raspberry Pi OS 64-bit). Am einfachsten: curl -fsSL https://apex-vertex.onrender.com/install.sh | bash" \
             "- macOS: DMG, wenn der Build durchgelaufen ist (unsigniert: Rechtsklick → Öffnen).")
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --clobber

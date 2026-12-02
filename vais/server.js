@@ -216,6 +216,13 @@ app.get('/favicon/:host', async (req, res) => {
   res.set({ 'Content-Type': hit.type, 'Cache-Control': 'public, max-age=604800' }).send(hit.body);
 });
 
+// Linux: ein Befehl – curl -fsSL <ApeX>/install.sh | bash (vor dem statischen Ordner, damit Adresse/Version eingesetzt werden)
+app.get('/install.sh', async (req, res) => {
+  const { renderInstallScript } = await import('./src/desktop.js');
+  res.set({ 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache', 'X-Content-Type-Options': 'nosniff' });
+  res.send(await renderInstallScript(publicOrigin(req)));
+});
+
 // Service Worker und Manifest immer frisch laden
 app.get('/sw.js', (req, res) => {
   res.set({ 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' });
