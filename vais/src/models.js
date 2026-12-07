@@ -14,6 +14,8 @@ import { keysForUser, noteFailureBySecret, peekProviderKey, getActiveProviderKey
 import { publicOrigin } from './canonical.js';
 import { ownKeysFor, noteOwnKeyResult, noteUsed, currentKeyContext, safeEndpoint, poolKeysFor, notePoolResult, poolKeysCached } from './userKeys.js';
 
+// Kostenpflichtige OpenRouter-Modelle nur, wenn ausdrücklich freigeschaltet (fehlte: stündlicher Fehler „EXTRA is not defined“)
+const EXTRA = String(process.env.OPENROUTER_EXTRA_MODELS ?? '').split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
 const MAX_OUTPUT_TOKENS = 8192;
 const IDLE_TIMEOUT = 10_000; // ohne erstes Token in 10 s: abbrechen, ApeX nimmt das nächste Modell
 const GAP_TIMEOUT = 40_000; // so lange darf es mitten in der Antwort schweigen (danach: Selbstheilung)

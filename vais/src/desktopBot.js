@@ -5,11 +5,12 @@ import { all, get, run } from './db.js';
 import { t } from './i18n.js';
 import { sendToDevice, deviceOnline, waitApproval, resolveApproval } from './desktop.js';
 import { scrubAnswer } from './secrecy.js';
-import { runWithUserKeys, hasOwnKeys } from './userKeys.js';
+import { runWithUserKeys, hasOwnKeys, currentKeyContext } from './userKeys.js';
 
 const running = new Set();
 const pendingResults = new Map(); // actionId → { resolve, timer }
 const cancelled = new Set();
+const controlling = new Set(); // Geräte, auf denen gerade wirklich geklickt/getippt wird
 
 const TASK_SYS = `Du bist ApeX, ein hilfreicher Assistent, der auf dem Computer der Person arbeiten darf, wenn sie das erlaubt hat.
 Du sprichst dieselbe Sprache wie die Person (meist Deutsch).
@@ -31,6 +32,7 @@ export function onDeviceResult(device, msg) {
 
 export function onDeviceStop(device, reason) {
   cancelled.add(Number(device.id));
+  controlling.delete(Number(device.id));
   for (const [id, w] of pendingResults) {
     if (w.deviceId === Number(device.id)) {
       clearTimeout(w.timer);
@@ -39,7 +41,33 @@ export function onDeviceStop(device, reason) {
     }
   }
   run("UPDATE desktop_queue SET status = 'cancelled', finished_at = ? WHERE device_id = ? AND status = 'running'", Date.now(), device.id).catch(() => {});
-  addLog(device, t(`Not-Aus: ${reason || 'gestoppt'}`, `Emergency stop: ${reason || 'stopped'}`));
+  // Kein eigener Log-Eintrag: Die Desktop-App schreibt „Not-Aus (…)“ selbst – sonst stand er doppelt da.
+  console.log(`ApeX-Bot: Gerät ${device.id} gestoppt (${String(reason || 'gestoppt').slice(0, 40)})`);
+}
+
+// Verständliche Fehler statt „Das hat diesmal nicht geklappt“. Klasse fürs Log, Text für die Person.
+export function classifyBotError(err, ctx = null) {
+  const status = Number(err?.status) || 0;
+  const msg = String(err?.message ?? '');
+  if (err?.code === 'stopped' || /gestoppt|abort/i.test(msg)) {
+    return { cls: 'stopped', text: t('Gestoppt. Schreib mir einfach, wenn ich weitermachen soll.', 'Stopped. Just message me when I should continue.') };
+  }
+  if (err?.code === 'offline') {
+    return { cls: 'pc_offline', text: t('Dein PC ist gerade nicht verbunden. Öffne ApeX Bot auf dem Computer und versuch es nochmal.', 'Your PC is not connected right now. Open ApeX Bot on the computer and try again.') };
+  }
+  if ((status === 401 || status === 403) && ctx?.usedOwn) {
+    return { cls: 'key_invalid', text: t('Dein API-Key wurde abgelehnt (ungültig oder abgelaufen). Prüf ihn unter Einstellungen → Verbindungen.', 'Your API key was rejected (invalid or expired). Check it under Settings → Connections.') };
+  }
+  if (status === 429 || status === 402) {
+    return { cls: 'limit', text: t('Das Limit ist gerade erreicht. Versuch es in ein paar Minuten nochmal.', 'The limit has been reached for now. Try again in a few minutes.') };
+  }
+  if (/kein passendes Modell|No suitable model/i.test(msg) || err?.code === 'no_model') {
+    if (ctx && !ctx.keys?.length && ctx.otherScope > 0) {
+      return { cls: 'key_scope', text: t('Dein eigener API-Key ist nur für den Web-Chat freigegeben, nicht für ApeX Bot. Stell ihn unter Einstellungen → Verbindungen auf „Bot“ oder „Alles“.', 'Your own API key is only enabled for web chat, not for ApeX Bot. Set it to “Bot” or “All” under Settings → Connections.') };
+    }
+    return { cls: 'no_model', text: t('Gerade ist kein KI-Modell für ApeX Bot frei. Versuch es gleich nochmal.', 'No AI model is free for ApeX Bot right now. Try again shortly.') };
+  }
+  return { cls: 'error', text: t('Das hat diesmal nicht geklappt. Bitte versuch es nochmal. Am PC kannst du mit Esc oder dem roten Knopf alles stoppen.', 'That did not work this time. Please try again. On the PC you can stop everything with Esc or the red button.') };
 }
 
 function waitResult(id, deviceId, ms = 60_000) {
@@ -97,31 +125,28 @@ export async function kickQueue(deviceId) {
     cancelled.delete(id);
     const device = await get('SELECT d.*, u.email FROM desktop_devices d JOIN users u ON u.id = d.user_id WHERE d.id = ? AND d.revoked_at IS NULL', id);
     if (!device || !deviceOnline(id)) {
-      await addMessage({
-        deviceId: id, userId: job.user_id, role: 'assistant',
-        text: t('Der PC ist nicht verbunden. Öffne ApeX auf dem Computer und versuch es nochmal.', 'The PC is not connected. Open ApeX on the computer and try again.'),
-      });
+      console.log(`ApeX-Bot-Auftrag ${job.id}: pc_offline`);
+      await addMessage({ deviceId: id, userId: job.user_id, role: 'assistant', text: classifyBotError({ code: 'offline' }).text });
       await run("UPDATE desktop_queue SET status = 'cancelled', finished_at = ? WHERE id = ?", Date.now(), job.id);
       return;
     }
     const task = String(job.text).slice(0, 200);
     sendToDevice(id, { type: 'status', status: 'thinking', task });
-    sendToDevice(id, { type: 'control.begin', task });
-    const text = await runWithUserKeys(job.user_id, () => runTurn(device, job));
+    // Kein control.begin hier: der Rahmen/Glow kommt erst, wenn wirklich geklickt oder getippt wird (runAction).
+    let ctx = null;
+    const text = await runWithUserKeys(job.user_id, () => { ctx = currentKeyContext(); return runTurn(device, job).catch((e) => { e.ctx = ctx; throw e; }); }, { scope: 'bot' });
     const guarded = scrubAnswer(text || t('Fertig.', 'Done.'));
     if (!(await get("SELECT id FROM desktop_queue WHERE id = ? AND status = 'cancelled'", job.id))) {
       await addMessage({ deviceId: id, userId: job.user_id, role: 'assistant', text: guarded });
       await run("UPDATE desktop_queue SET status = 'done', finished_at = ? WHERE id = ?", Date.now(), job.id);
     }
   } catch (err) {
-    console.error('ApeX-Bot-Auftrag:', err);
-    await addMessage({
-      deviceId: id, userId: job.user_id, role: 'assistant',
-      text: t('Das hat diesmal nicht geklappt. Bitte versuch es nochmal. Am PC kannst du mit Esc oder dem roten Knopf alles stoppen.', 'That did not work this time. Please try again. On the PC you can stop everything with Esc or the red button.'),
-    }).catch(() => {});
+    const { cls, text } = classifyBotError(err, err?.ctx);
+    console.error(`ApeX-Bot-Auftrag ${job.id}: ${cls} (${Number(err?.status) || '-'}) ${String(err?.message ?? '').slice(0, 160)}`);
+    await addMessage({ deviceId: id, userId: job.user_id, role: 'assistant', text }).catch(() => {});
     await run("UPDATE desktop_queue SET status = 'cancelled', finished_at = ? WHERE id = ?", Date.now(), job.id).catch(() => {});
   } finally {
-    sendToDevice(id, { type: 'control.end' });
+    if (controlling.delete(id)) sendToDevice(id, { type: 'control.end' });
     sendToDevice(id, { type: 'status', status: 'done' });
     running.delete(id);
     activeBot.delete(id);
@@ -177,6 +202,11 @@ async function runAction(device, action, reason) {
   if (!gate.allow) {
     await addLog(device, t(`Nicht ausgeführt: ${describe(action)}. ${gate.reason || ''}`.trim(), `Not run: ${describe(action)}. ${gate.reason || ''}`.trim()));
     return { ok: false, error: gate.reason || 'abgelehnt' };
+  }
+  // Glow/Rahmen nur bei echter Steuerung (nicht beim Bildschirmfoto, nicht beim Nachdenken)
+  if (action.kind !== 'screenshot' && !controlling.has(Number(device.id))) {
+    controlling.add(Number(device.id));
+    sendToDevice(device.id, { type: 'control.begin', task: String(reason || '').slice(0, 200) });
   }
   if (!sendToDevice(device.id, { type: 'action', id, reason: reason || '', action: { ...action, id: undefined } })) {
     return { ok: false, error: t('Der PC ist nicht verbunden.', 'The PC is not connected.') };
@@ -237,7 +267,8 @@ async function runTurn(device, job) {
     if (cancelled.has(Number(device.id))) break;
     const q = await get('SELECT status FROM desktop_queue WHERE id = ?', job.id);
     if (q?.status !== 'running') break;
-    const out = await complete('agent', { messages, tools: TOOLS, maxTokens: 800 }, { cap: 'agent', tries: 3 });
+    // Rangliste „agent“ (Modelle mit Werkzeugen zuerst), Fähigkeit „text“ – „agent“ hat kein Modell als Fähigkeit.
+    const out = await complete('agent', { messages, tools: TOOLS, maxTokens: 800 }, { cap: 'text', tries: 4 });
     const text = scrubAnswer(String(out?.text ?? out?.content ?? '').trim());
     const calls = out?.toolCalls ?? out?.tool_calls ?? [];
     if (!calls.length) { last = text; break; }
@@ -284,4 +315,5 @@ export function resetBotState() {
   activeBot.clear();
   pendingResults.clear();
   cancelled.clear();
+  controlling.clear();
 }
