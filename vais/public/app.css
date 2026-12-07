@@ -2714,3 +2714,13 @@ body:not(.is-staff) .staff-only { display: none !important; }
   body.ab-chat-full .ab-chatpane .ab-plusmenu { left: .75rem; bottom: calc(env(safe-area-inset-bottom) + 4.3rem); }
   body.ab-chat-full .ab-preview-wrap, body.ab-chat-full .ab-approvals:empty { display: none; }
 }
+.ab-rhead { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.ab-rhead h2 { margin: 0; }
+.ab-soon { font-size: .78rem; padding: .2rem .6rem; border-radius: 999px; background: color-mix(in srgb, #7c3aed 18%, transparent); color: #c4b5fd; }
+.ab-rrow { display: flex; align-items: center; gap: .6rem; margin: .6rem 0; flex-wrap: wrap; }
+.ab-rrow select { min-width: 12rem; }
+.ab-rview { margin: .6rem 0 1rem; border-radius: 12px; overflow: hidden; background: var(--surface-2); min-height: 6rem; display: grid; place-items: center; }
+.ab-rview img { width: 100%; height: auto; display: block; }
+.ab-rview p { padding: 1.2rem; margin: 0; text-align: center; }
+.ab-rcheck { display: flex; align-items: center; gap: .5rem; margin: .4rem 0; }
+.ab-remote h3 { margin: 1rem 0 .2rem; font-size: 1rem; }

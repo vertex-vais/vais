@@ -58,6 +58,9 @@ export function initApexBot({ post, toast }) {
   $('#ab-pcs')?.addEventListener('click', onPcsClick);
   $('#ab-approvals')?.addEventListener('click', onApprove);
   wireMobileChat();
+  $('#ab-rdev')?.addEventListener('change', () => startRemote());
+  $('#ab-rwho')?.addEventListener('change', (e) => saveRemotePref({ remoteWho: e.target.value }));
+  $('#ab-rask')?.addEventListener('change', (e) => saveRemotePref({ remoteAsk: e.target.checked }));
   $('#apexbot')?.addEventListener('click', (e) => {
     const q = e.target.closest('[data-ab-q]');
     if (q) queueAction(q.dataset.abQ);
@@ -68,7 +71,7 @@ export function initApexBot({ post, toast }) {
   });
 }
 
-const TAB_TARGETS = { info: 'ab-howto', download: 'ab-download', pair: 'ab-pair', chat: 'ab-chat' };
+const TAB_TARGETS = { info: 'ab-howto', download: 'ab-download', pair: 'ab-pair', chat: 'ab-chat', remote: 'ab-remote' };
 
 function openTab(name, { scroll = true } = {}) {
   $$('.ab-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ab === name)));
@@ -76,6 +79,7 @@ function openTab(name, { scroll = true } = {}) {
     document.getElementById(TAB_TARGETS[name] || 'ab-howto')
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+  if (name === 'remote') startRemote();
   if (name === 'chat') {
     startPreview();
     if (matchMedia('(max-width: 640px)').matches) { $('#ab-chat-box')?.classList.add('in-chat'); document.body.classList.add('ab-chat-full'); }
@@ -281,7 +285,73 @@ async function loadPcs() {
   }
 }
 
+function fillRemoteSelect(devices) {
+  const sel = $('#ab-rdev');
+  if (!sel) return;
+  const keep = sel.value;
+  sel.innerHTML = devices.map((d) => `<option value="${d.id}"></option>`).join('');
+  [...sel.options].forEach((o, i) => { o.textContent = devices[i].name; });
+  if (keep && devices.some((d) => String(d.id) === keep)) sel.value = keep;
+  const d = devices.find((x) => String(x.id) === sel.value) || devices[0];
+  const st = $('#ab-rstate');
+  if (st) { st.hidden = !d; st.classList.toggle('on', !!d?.online); st.textContent = d ? (d.online ? t('PC online', 'PC online') : t('PC offline', 'PC offline')) : ''; }
+}
+
+let remoteTimer = null;
+let remotePrefsLoaded = false;
+function startRemote() {
+  clearInterval(remoteTimer);
+  const img = $('#ab-rprev');
+  const off = $('#ab-roff');
+  if (!img) return;
+  if (!remotePrefsLoaded) loadRemotePrefs();
+  const tick = async () => {
+    const card = $('#ab-remote');
+    if ($('#apexbot')?.hidden || !card) { clearInterval(remoteTimer); return; }
+    const r = card.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) return; // nur laden, wenn sichtbar
+    const id = $('#ab-rdev')?.value;
+    if (!id) { img.hidden = true; off.hidden = false; return; }
+    try {
+      const res = await fetch(`/api/desktop/preview?deviceId=${encodeURIComponent(id)}`, { cache: 'no-store' });
+      if (!res.ok) { img.hidden = true; off.hidden = false; return; }
+      const url = URL.createObjectURL(await res.blob());
+      const prev = img.dataset.url;
+      img.src = url;
+      img.dataset.url = url;
+      if (prev) URL.revokeObjectURL(prev);
+      img.hidden = false;
+      off.hidden = true;
+      img.alt = t('Aktuelle Ansicht des PCs, nur zum Ansehen.', 'Current view of the PC, for viewing only.');
+    } catch { /* aus */ }
+  };
+  tick();
+  remoteTimer = setInterval(tick, 1500);
+}
+
+async function loadRemotePrefs() {
+  try {
+    const { prefs } = await apiGet('/api/desktop/server-prefs');
+    const who = $('#ab-rwho');
+    const ask = $('#ab-rask');
+    if (who) who.value = prefs.remoteWho || 'me';
+    if (ask) ask.checked = prefs.remoteAsk !== false;
+    remotePrefsLoaded = true;
+  } catch (err) { setMsg($('#ab-rmsg'), err.message, 'err'); }
+}
+
+async function saveRemotePref(patch) {
+  try {
+    await apiSend('PATCH', '/api/desktop/server-prefs', patch);
+    setMsg($('#ab-rmsg'), t('Gespeichert.', 'Saved.'), 'ok');
+  } catch (err) {
+    setMsg($('#ab-rmsg'), err.message, 'err');
+    loadRemotePrefs();
+  }
+}
+
 function fillDeviceSelect(devices) {
+  fillRemoteSelect(devices);
   const sel = $('#ab-device');
   if (!sel) return;
   const keep = sel.value;
@@ -667,5 +737,5 @@ function stopPreview(hide) {
 }
 
 document.addEventListener('vais:view', (e) => {
-  if (e.detail !== 'apexbot') { stopPoll(); stopScan(); document.body.classList.remove('ab-chat-full'); }
+  if (e.detail !== 'apexbot') { clearInterval(remoteTimer); stopPoll(); stopScan(); document.body.classList.remove('ab-chat-full'); }
 });

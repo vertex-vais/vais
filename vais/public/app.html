@@ -143,6 +143,7 @@
             <button type="button" class="ab-tab" data-ab="download" data-en="Download">Download</button>
             <button type="button" class="ab-tab" data-ab="pair" data-en="Connect PC">PC verbinden</button>
             <button type="button" class="ab-tab" data-ab="chat" data-en="Chat">Chat</button>
+            <button type="button" class="ab-tab" data-ab="remote" data-en="Remote control">Fernsteuerung</button>
           </nav>
 
           <article class="ab-card" id="ab-howto" data-ab-panel="info">
@@ -250,6 +251,34 @@
                 </form>
               </div>
             </div>
+          </article>
+
+          <article class="ab-card ab-remote" id="ab-remote" data-ab-panel="remote">
+            <div class="ab-rhead">
+              <h2 data-en="Remote control">Fernsteuerung</h2>
+              <span class="ab-soon" data-en="Controlling from the browser: coming soon">Steuern vom Browser: kommt bald</span>
+            </div>
+            <p class="muted" data-en="Watch your PC live here (view only). The preview must be switched on on the PC: Settings → Remote control. A clear indicator shows on the PC while it streams.">Sieh deinen PC hier live (nur ansehen). Die Vorschau muss am PC eingeschaltet sein: Einstellungen → Fernsteuerung. Am PC leuchtet ein Hinweis, solange gestreamt wird.</p>
+            <div class="ab-rrow">
+              <label for="ab-rdev" data-en="PC">PC</label>
+              <select id="ab-rdev"></select>
+              <span id="ab-rstate" class="ab-online"></span>
+            </div>
+            <div class="ab-rview">
+              <img id="ab-rprev" class="ab-preview" alt="" hidden>
+              <p id="ab-roff" class="muted" data-en="No live view. Switch on the screen preview on the PC.">Keine Live-Ansicht. Schalte die Bildschirm-Vorschau am PC ein.</p>
+            </div>
+            <h3 data-en="Who may control remotely">Wer darf fernsteuern</h3>
+            <div class="ab-rrow">
+              <select id="ab-rwho" aria-label="Wer darf fernsteuern" data-en-aria-label="Who may control remotely">
+                <option value="me" data-en="Only me">Nur ich</option>
+                <option value="admins" data-en="Admins">Admins</option>
+                <option value="all" data-en="All members">Alle Mitglieder</option>
+                <option value="nobody" data-en="Nobody">Niemand</option>
+              </select>
+            </div>
+            <label class="ab-rcheck"><input type="checkbox" id="ab-rask"> <span data-en="Ask on the PC before every session">Vor jeder Sitzung am PC fragen</span></label>
+            <p class="msg" id="ab-rmsg" role="status"></p>
           </article>
 
           <article class="ab-card ab-safety" id="ab-safety" data-ab-panel="safety">

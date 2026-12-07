@@ -236,9 +236,10 @@ jobs:
           if-no-files-found: warn
 
   release:
-    name: GitHub-Release (Windows zuerst, dann Linux x64 + arm64)
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && needs.install-test.result == 'success'
-    needs: [build-windows, build-linux, install-test]
+    # Vorerst nur Windows: Linux- und macOS-Pakete kommen später dazu und blockieren den Release nicht.
+    name: GitHub-Release (Windows)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-windows.result == 'success'
+    needs: [build-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -247,21 +248,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
-          merge-multiple: true
-          pattern: ApeX-*
+          name: ApeX-Windows
       - name: Release anlegen oder aktualisieren
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           tag="desktop-v$(node -p "require('./desktop/package.json').version")"
-          mapfile -t files < <(find artifacts -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' \) | sort)
+          mapfile -t files < <(find artifacts -type f \( -name '*.exe' -o -name '*.exe.blockmap' -o -name 'latest.yml' \) | sort)
           if [ "${#files[@]}" -eq 0 ]; then echo "Keine Installer gefunden"; exit 1; fi
           printf 'Lade hoch:\n'; printf ' - %s\n' "${files[@]}"
-          notes=$(printf '%s\n' "ApeX Desktop ${tag}" "" \
-            "- Windows: Installer (.exe), höchste Priorität. Unsigniert – bei SmartScreen „Weitere Informationen“ → „Trotzdem ausführen“." \
-            "- Linux: AppImage und .deb für x64 und arm64 (Raspberry Pi OS 64-bit). Am einfachsten: curl -fsSL https://apex-vertex.onrender.com/install.sh | bash" \
-            "- macOS: DMG, wenn der Build durchgelaufen ist (unsigniert: Rechtsklick → Öffnen).")
+          notes=$(printf '%s\n' "ApeX Desktop ${tag} – kostenlos, alle Funktionen frei." "" \
+            "- Windows: Installer (.exe). Unsigniert – bei SmartScreen „Weitere Informationen“ → „Trotzdem ausführen“." \
+            "- Linux und macOS: folgen später; bis dahin bleibt dort die vorige Version aktuell.")
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --clobber
           else
@@ -270,7 +269,8 @@ jobs:
 
   release-macos:
     name: macOS zum Release nachreichen
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-macos.result == 'success' && needs.release.result == 'success'
+    # vorerst aus: macOS kommt später
+    if: false && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build-macos.result == 'success' && needs.release.result == 'success'
     needs: [build-macos, release]
     continue-on-error: true
     runs-on: ubuntu-latest
