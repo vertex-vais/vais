@@ -41,13 +41,22 @@ async function refresh() {
     if (quickBot != null) renderQuick();
   } catch { /* offline */ }
 }
+let quickThread = 0; let quickThreads = []; let quickFor = null;
+const MAIN_CHAT = { de: 'Hauptchat', en: 'Main chat', es: 'Chat principal', fr: 'Chat principal', it: 'Chat principale', tr: 'Ana sohbet' };
+const Q_PH = { de: (n) => `Nachricht an ${n}`, en: (n) => `Message ${n}`, es: (n) => `Mensaje a ${n}`, fr: (n) => `Message à ${n}`, it: (n) => `Messaggio a ${n}`, tr: (n) => `${n} adlı bota mesaj` };
+const Q_OPEN = { de: 'Im Fenster öffnen', en: 'Open in window', es: 'Abrir en la ventana', fr: 'Ouvrir dans la fenêtre', it: 'Apri nella finestra', tr: 'Pencerede aç' };
+const Q_CLOSE = { de: 'Schließen', en: 'Close', es: 'Cerrar', fr: 'Fermer', it: 'Chiudi', tr: 'Kapat' };
+window.apex.getState?.().then((s) => { if (s?.lang) document.documentElement.lang = s.lang; }).catch(() => {});
 async function renderQuick() {
   const bot = bots.find((x) => x.id === quickBot) || { main: true, name: 'ApeX', id: 0 };
+  if (quickFor !== quickBot) { quickFor = quickBot; quickThread = 0; try { quickThreads = (await window.apex.api('GET', `/api/desktop/bots/${quickBot}/threads`)).data?.threads || []; } catch { quickThreads = []; } }
   let msgs = [];
-  try { msgs = ((await window.apex.api('GET', `/api/desktop/state?botId=${quickBot}`)).data?.messages || []).filter((m) => m.kind === 'text' || m.kind === 'update').slice(-12); } catch { /* offline */ }
+  try { msgs = ((await window.apex.api('GET', `/api/desktop/state?botId=${quickBot}&threadId=${quickThread}`)).data?.messages || []).filter((m) => m.kind === 'text' || m.kind === 'update').slice(-12); } catch { /* offline */ }
   const q = $('quick');
   const typing = q.querySelector('input')?.value || '';
-  q.innerHTML = `<div class="q-head">${face(bot, 22)}<b>${esc(bot.name)}</b><button type="button" data-full="1" title="⤢">⤢</button><button type="button" data-close="1">×</button></div><div class="q-msgs">${msgs.map((m) => `<div class="m ${m.role === 'user' ? 'u' : ''}">${esc(m.text)}</div>`).join('')}</div><form class="q-form"><input maxlength="4000" autocomplete="off"><button type="submit">↑</button></form>`;
+  const lg = document.documentElement.lang || 'de';
+  const thSel = quickThreads.length > 1 ? `<select class="q-th" aria-label="Thread">${quickThreads.map((x) => `<option value="${x.id}" ${x.id === quickThread ? 'selected' : ''}>${esc(x.main ? (MAIN_CHAT[lg] || MAIN_CHAT.en) : x.title)}</option>`).join('')}</select>` : '';
+  q.innerHTML = `<div class="q-head">${face(bot, 22)}<b>${esc(bot.name)}</b>${thSel}<button type="button" data-full="1" title="${esc(Q_OPEN[lg] || Q_OPEN.en)}">⤢</button><button type="button" data-close="1" title="${esc(Q_CLOSE[lg] || Q_CLOSE.en)}">×</button></div><div class="q-msgs">${msgs.map((m) => `<div class="m ${m.role === 'user' ? 'u' : ''}">${esc(m.text)}</div>`).join('')}</div><form class="q-form"><input maxlength="4000" autocomplete="off" placeholder="${esc((Q_PH[lg] || Q_PH.en)(bot.name))}"><button type="submit">↑</button></form>`;
   const inp = q.querySelector('input'); inp.value = typing; inp.focus();
   q.querySelector('.q-msgs').scrollTop = 1e6;
 }
@@ -55,7 +64,7 @@ document.addEventListener('submit', async (e) => {
   e.preventDefault();
   const inp = e.target.querySelector('input'); const text = inp.value.trim(); if (!text) return;
   inp.value = '';
-  await window.apex.api('POST', '/api/desktop/messages', { text, botId: quickBot }).catch(() => {});
+  await window.apex.api('POST', '/api/desktop/messages', { text, botId: quickBot, threadId: quickThread }).catch(() => {});
   renderQuick();
 });
 let drag = null;
@@ -69,6 +78,7 @@ document.addEventListener('mouseup', (e) => {
   if (e.target.closest('[data-close]')) { quickBot = null; window.apex.dock.quick(false); }
   if (e.target.closest('[data-full]')) { window.apex.dock.open(quickBot); quickBot = null; window.apex.dock.quick(false); }
 });
+document.addEventListener('change', (e) => { if (e.target.classList?.contains('q-th')) { quickThread = Number(e.target.value) || 0; renderQuick(); } });
 window.apex.dock.onConfig((c) => { cfg = { ...cfg, ...c }; applyCfg(); });
 window.apex.dock.config().then((c) => { cfg = { ...cfg, ...c }; applyCfg(); refresh(); });
 setInterval(refresh, 4000);

@@ -444,7 +444,8 @@ export function registerDesktopMore(desktop, h) {
       get('SELECT COUNT(*) n FROM apex_routines WHERE user_id = ? AND bot_id = ?', u(req), bot),
     ]);
     const jobs = await get("SELECT COUNT(*) n FROM desktop_queue WHERE user_id = ? AND bot_id = ? AND status = 'done'", u(req), bot).catch(() => ({ n: 0 }));
-    res.json({ prefs: await botPrefs(u(req), bot), counts: { memories: Number(mem?.n ?? 0), files: files.filter((f) => f.kind === 'file').length, fileBytes: files.filter((f) => f.kind === 'file').reduce((a, f) => a + Number(f.size), 0), tables: files.filter((f) => f.kind === 'table').length, routines: Number(routines?.n ?? 0), tasksDone: Number(jobs?.n ?? 0) } });
+    const skills = await get("SELECT COUNT(*) n FROM apex_bot_skills WHERE user_id = ? AND bot_id = ? AND status = 'on'", u(req), bot).catch(() => ({ n: 0 }));
+    res.json({ prefs: await botPrefs(u(req), bot), counts: { memories: Number(mem?.n ?? 0), files: files.filter((f) => f.kind === 'file').length, fileBytes: files.filter((f) => f.kind === 'file').reduce((a, f) => a + Number(f.size), 0), tables: files.filter((f) => f.kind === 'table').length, routines: Number(routines?.n ?? 0), tasksDone: Number(jobs?.n ?? 0), skills: Number(skills?.n ?? 0) } });
   }));
   desktop.patch('/bots/:id/prefs', botAccess, wrap(async (req, res) => {
     const bot = Number(req.params.id) || 0;

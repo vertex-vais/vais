@@ -7,7 +7,13 @@ import { sendToDevice, deviceOnline, waitApproval, resolveApproval } from './des
 import { scrubAnswer } from './secrecy.js';
 import { runWithUserKeys, hasOwnKeys, currentKeyContext } from './userKeys.js';
 
-const running = new Set();
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+// Laufende Aufträge pro PC: deviceId → Map(jobId → { botId, threadId }). Mehrere Threads laufen parallel,
+// innerhalb eines Threads nacheinander. Klicken/Tippen am PC macht immer nur ein Auftrag (pcOwner).
+const running = new Map();
+const jobStore = new AsyncLocalStorage();
+const pcOwner = new Map(); // deviceId → jobId, der gerade den PC steuert
 const pendingResults = new Map(); // actionId → { resolve, timer }
 const cancelled = new Set();
 const controlling = new Set(); // Geräte, auf denen gerade wirklich geklickt/getippt wird
@@ -84,13 +90,16 @@ function waitResult(id, deviceId, ms = 60_000) {
 
 const activeBot = new Map(); // deviceId → botId des laufenden Auftrags
 
-async function addMessage({ deviceId, userId, role, text, kind = 'text', meta = null, botId }) {
+async function addMessage({ deviceId, userId, role, text, kind = 'text', meta = null, botId, threadId }) {
   const clean = String(text ?? '').slice(0, 8000);
-  const bot = botId !== undefined ? Number(botId) || 0 : Number(activeBot.get(Number(deviceId)) ?? 0) || 0;
+  const st = jobStore.getStore();
+  const bot = botId !== undefined ? Number(botId) || 0 : st ? st.botId : Number(activeBot.get(Number(deviceId)) ?? 0) || 0;
+  const thread = threadId !== undefined ? Number(threadId) || 0 : st && bot === st.botId ? st.threadId : 0;
   await run(
-    'INSERT INTO desktop_messages (device_id, user_id, role, text, kind, meta, created_at, bot_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    deviceId, userId, role, clean, kind, meta ? JSON.stringify(meta) : null, Date.now(), bot,
+    'INSERT INTO desktop_messages (device_id, user_id, role, text, kind, meta, created_at, bot_id, thread_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    deviceId, userId, role, clean, kind, meta ? JSON.stringify(meta) : null, Date.now(), bot, thread,
   );
+  if (thread) run('UPDATE apex_threads SET updated_at = ? WHERE id = ?', Date.now(), thread).catch(() => {});
   const row = await get('SELECT id FROM desktop_messages WHERE device_id = ? ORDER BY id DESC', deviceId);
   return { id: Number(row?.id), role, text: clean, kind, created: Date.now() };
 }
@@ -99,32 +108,61 @@ async function addLog(device, text) {
   return addMessage({ deviceId: device.id, userId: device.user_id, role: 'system', text, kind: 'log' });
 }
 
-export async function enqueueBotMessage({ user, device, text, bot, routineId = 0 }) {
+export async function enqueueBotMessage({ user, device, text, bot, routineId = 0, threadId = 0 }) {
   const botId = Number(bot?.id) || 0;
-  const userMsg = await addMessage({ deviceId: device.id, userId: user.id, role: 'user', text, kind: 'text', botId });
+  const userMsg = await addMessage({ deviceId: device.id, userId: user.id, role: 'user', text, kind: 'text', botId, threadId });
   await run(
-    "INSERT INTO desktop_queue (device_id, user_id, text, status, created_at, bot_id, routine_id) VALUES (?, ?, ?, 'queued', ?, ?, ?)",
-    device.id, user.id, text, Date.now(), botId, Number(routineId) || 0,
+    "INSERT INTO desktop_queue (device_id, user_id, text, status, created_at, bot_id, routine_id, thread_id) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?)",
+    device.id, user.id, text, Date.now(), botId, Number(routineId) || 0, Number(threadId) || 0,
   );
   const job = await get('SELECT id FROM desktop_queue WHERE device_id = ? ORDER BY id DESC', device.id);
   kickQueue(device.id).catch((err) => console.error('ApeX-Bot-Warteschlange:', err));
   return { message: userMsg, queued: Number(job?.id) };
 }
 
+// Grenzen aus den Servereinstellungen: threadsMax (auto = 4) gesamt, threadsPerBot je Bot, je Thread einer.
+async function limitsFor(userId) {
+  const { serverPrefs } = await import('./desktopServer.js');
+  const sp = await serverPrefs(userId).catch(() => ({}));
+  const max = sp.threadsMax === 'auto' || !Number(sp.threadsMax) ? 4 : Math.max(1, Math.min(16, Number(sp.threadsMax)));
+  const perBot = Math.max(1, Math.min(16, Number(sp.threadsPerBot) || 4));
+  return { max, perBot };
+}
+
+const kicking = new Set();
 export async function kickQueue(deviceId) {
   const id = Number(deviceId);
-  if (running.has(id)) return;
-  const paused = await get("SELECT id FROM desktop_queue WHERE device_id = ? AND status = 'paused'", id);
-  if (paused) return;
-  const job = await get("SELECT * FROM desktop_queue WHERE device_id = ? AND status = 'queued' ORDER BY id", id);
-  if (!job) return;
-  running.add(id);
-  activeBot.set(id, Number(job.bot_id) || 0);
+  if (kicking.has(id)) return;
+  kicking.add(id);
   try {
-    await run("UPDATE desktop_queue SET status = 'running', started_at = ? WHERE id = ? AND status = 'queued'", Date.now(), job.id);
-    const still = await get("SELECT status FROM desktop_queue WHERE id = ?", job.id);
-    if (still?.status !== 'running') return;
-    cancelled.delete(id);
+    const paused = await get("SELECT id FROM desktop_queue WHERE device_id = ? AND status = 'paused'", id);
+    if (paused) return;
+    const jobs = await all("SELECT * FROM desktop_queue WHERE device_id = ? AND status = 'queued' ORDER BY id LIMIT 50", id);
+    if (!jobs.length) return;
+    const lim = await limitsFor(jobs[0].user_id);
+    if (!running.has(id)) running.set(id, new Map());
+    const now = running.get(id);
+    for (const job of jobs) {
+      if (now.size >= lim.max) break;
+      const botId = Number(job.bot_id) || 0;
+      const threadId = Number(job.thread_id) || 0;
+      const vals = [...now.values()];
+      if (vals.some((v) => v.botId === botId && v.threadId === threadId)) continue; // gleicher Thread: nacheinander
+      if (vals.filter((v) => v.botId === botId).length >= lim.perBot) continue;
+      const ok = await run("UPDATE desktop_queue SET status = 'running', started_at = ? WHERE id = ? AND status = 'queued'", Date.now(), job.id);
+      if (!Number(ok?.rowsAffected ?? 1)) continue;
+      now.set(Number(job.id), { botId, threadId });
+      activeBot.set(id, botId);
+      jobStore.run({ botId, threadId, jobId: Number(job.id) }, () => runJob(id, job)).catch((err) => console.error('ApeX-Bot-Auftrag:', err));
+    }
+  } finally {
+    kicking.delete(id);
+  }
+}
+
+async function runJob(id, job) {
+  try {
+    if (now0(id) === 1) cancelled.delete(id);
     const device = await get('SELECT d.*, u.email FROM desktop_devices d JOIN users u ON u.id = d.user_id WHERE d.id = ? AND d.revoked_at IS NULL', id);
     if (!device || !deviceOnline(id)) {
       console.log(`ApeX-Bot-Auftrag ${job.id}: pc_offline`);
@@ -154,6 +192,7 @@ export async function kickQueue(deviceId) {
         text = await runWithUserKeys(job.user_id, () => {
           ctx = currentKeyContext();
           if (onlyKey && ctx) ctx.keys = ctx.keys.filter((k) => k.id === onlyKey).map((k) => (own[2] ? { ...k, model: own[2] } : k));
+          job.ownKey = onlyKey && ctx?.keys?.[0] ? { provider: ctx.keys[0].provider, model: ctx.keys[0].model } : null;
           return runTurn(device, job).catch((e) => { e.ctx = ctx; throw e; });
         }, { scope: 'bot' });
         lastErr = null;
@@ -174,6 +213,7 @@ export async function kickQueue(deviceId) {
       await addMessage({ deviceId: id, userId: job.user_id, role: 'assistant', text: guarded });
       await run("UPDATE desktop_queue SET status = 'done', finished_at = ? WHERE id = ?", Date.now(), job.id);
       memoryCheck(job, id).catch(() => {});
+      if (job.trace?.length) import('./desktopLearn.js').then((l) => l.learnSkill(job, { trace: job.trace, addMessage, deviceId: id })).catch(() => {});
       // Bot-zu-Bot: Ergebnis einer Routine eines eigenen Bots auch kurz im ApeX-Chat melden
       if (Number(job.routine_id) && Number(job.bot_id) && botRow) {
         await addMessage({ deviceId: id, userId: job.user_id, role: 'assistant', text: guarded.slice(0, 600), kind: 'update', meta: { fromBot: Number(job.bot_id), name: botRow.name }, botId: 0 }).catch(() => {});
@@ -185,13 +225,23 @@ export async function kickQueue(deviceId) {
     await addMessage({ deviceId: id, userId: job.user_id, role: 'assistant', text }).catch(() => {});
     await run("UPDATE desktop_queue SET status = 'cancelled', finished_at = ? WHERE id = ?", Date.now(), job.id).catch(() => {});
   } finally {
-    if (controlling.delete(id)) sendToDevice(id, { type: 'control.end' });
-    sendToDevice(id, { type: 'status', status: 'done' });
-    running.delete(id);
-    activeBot.delete(id);
+    const set = running.get(id);
+    set?.delete(Number(job.id));
+    if (pcOwner.get(id) === Number(job.id)) {
+      pcOwner.delete(id);
+      if (controlling.delete(id)) sendToDevice(id, { type: 'control.end' });
+    }
+    if (!set?.size) {
+      running.delete(id);
+      activeBot.delete(id);
+      if (controlling.delete(id)) sendToDevice(id, { type: 'control.end' });
+      sendToDevice(id, { type: 'status', status: 'done' });
+    }
     setTimeout(() => kickQueue(id).catch(() => {}), 50);
   }
 }
+const now0 = (id) => running.get(id)?.size ?? 0;
+export const runningJobs = (deviceId) => [...(running.get(Number(deviceId))?.values() ?? [])];
 
 function describe(action) {
   switch (action.kind) {
@@ -242,6 +292,16 @@ async function runAction(device, action, reason) {
     await addLog(device, t(`Nicht ausgeführt: ${describe(action)}. ${gate.reason || ''}`.trim(), `Not run: ${describe(action)}. ${gate.reason || ''}`.trim()));
     return { ok: false, error: gate.reason || 'abgelehnt' };
   }
+  // Nur ein Auftrag steuert den PC: andere warten, bis er fertig ist (höchstens 5 Minuten).
+  const me = jobStore.getStore()?.jobId;
+  if (me && action.kind !== 'screenshot') {
+    const until = Date.now() + 5 * 60_000;
+    while (pcOwner.has(Number(device.id)) && pcOwner.get(Number(device.id)) !== me) {
+      if (Date.now() > until || cancelled.has(Number(device.id))) return { ok: false, error: t('Ein anderer Auftrag steuert gerade den PC.', 'Another task is controlling the PC.') };
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    pcOwner.set(Number(device.id), me);
+  }
   // Glow/Rahmen nur bei echter Steuerung (nicht beim Bildschirmfoto, nicht beim Nachdenken)
   // Apps vor 0.4 nehmen Aktionen (auch Bildschirmfotos) nur während „control.begin“ an.
   const legacy = !/^(0\.(?:[4-9]|\d{2,})|[1-9])/.test(String(device.app_version ?? ''));
@@ -266,7 +326,7 @@ const TOOLS = [
   { type: 'function', function: { name: 'type_text', description: 'Type text with the keyboard.', parameters: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } } },
   { type: 'function', function: { name: 'press_key', description: 'Press a key or combination such as Enter or Control+C.', parameters: { type: 'object', properties: { keys: { type: 'string' } }, required: ['keys'] } } },
   { type: 'function', function: { name: 'scroll', description: 'Scroll the mouse wheel.', parameters: { type: 'object', properties: { dy: { type: 'integer' }, dx: { type: 'integer' } } } } },
-  { type: 'function', function: { name: 'create_routine', description: 'Create a scheduled routine for this bot when the person asks for something recurring or at a later time (Europe/Berlin time). repeat: once, daily or weekly.', parameters: { type: 'object', properties: { name: { type: 'string' }, prompt: { type: 'string', description: 'What to do each time' }, repeat: { type: 'string', enum: ['once', 'daily', 'weekly'] }, time: { type: 'string', description: 'HH:MM' }, date: { type: 'string', description: 'YYYY-MM-DD for once' }, weekday: { type: 'integer', description: '0=Sunday … 6=Saturday for weekly' } }, required: ['name', 'prompt', 'repeat', 'time'] } } },
+  { type: 'function', function: { name: 'create_routine', description: 'Create a scheduled routine for this bot when the person asks for something recurring or at a later time (in the person’s own time zone). repeat: once, daily or weekly.', parameters: { type: 'object', properties: { name: { type: 'string' }, prompt: { type: 'string', description: 'What to do each time' }, repeat: { type: 'string', enum: ['once', 'daily', 'weekly'] }, time: { type: 'string', description: 'HH:MM' }, date: { type: 'string', description: 'YYYY-MM-DD for once' }, weekday: { type: 'integer', description: '0=Sunday … 6=Saturday for weekly' } }, required: ['name', 'prompt', 'repeat', 'time'] } } },
   { type: 'function', function: { name: 'generate_image', description: 'Create an image for the person (costs ApeX credits; the person may be asked first).', parameters: { type: 'object', properties: { prompt: { type: 'string' } }, required: ['prompt'] } } },
   { type: 'function', function: { name: 'generate_video', description: 'Create a short video (costs ApeX credits).', parameters: { type: 'object', properties: { prompt: { type: 'string' } }, required: ['prompt'] } } },
   { type: 'function', function: { name: 'publish_website', description: 'Publish (or update) the person\'s one public static website made of a single self-contained HTML page (inline CSS/JS, no external API calls). It stays online 30 days. Only when the person asks to publish.', parameters: { type: 'object', properties: { title: { type: 'string' }, html: { type: 'string' } }, required: ['title', 'html'] } } },
@@ -279,8 +339,8 @@ const TOOLS = [
 async function runTurn(device, job) {
   const botId = Number(job.bot_id) || 0;
   const history = await all(
-    "SELECT role, text FROM desktop_messages WHERE device_id = ? AND bot_id = ? AND kind = 'text' ORDER BY id DESC LIMIT 12",
-    device.id, botId,
+    "SELECT role, text FROM desktop_messages WHERE device_id = ? AND bot_id = ? AND thread_id = ? AND kind = 'text' ORDER BY id DESC LIMIT 12",
+    device.id, botId, Number(job.thread_id) || 0,
   );
   let persona = '';
   if (botId) {
@@ -294,6 +354,12 @@ async function runTurn(device, job) {
   const more = await import('./desktopMore.js');
   const prefs = await more.botPrefs(job.user_id, botId).catch(() => ({}));
   persona += await more.botKnowledge(job.user_id, botId).catch(() => '');
+  const learn = await import('./desktopLearn.js');
+  const saved = await learn.maybeSavePending(job.user_id, botId, job.text).catch(() => null);
+  if (saved) return saved;
+  persona += await learn.skillsPrompt(job.user_id, botId);
+  const tz = await (await import('./desktopPlus.js')).userTz(job.user_id).catch(() => 'Europe/Berlin');
+  persona += `\nAktuelle Zeit der Person: ${new Date().toLocaleString('de-DE', { timeZone: tz, dateStyle: 'full', timeStyle: 'short' })} (${tz}).`;
   if (prefs.access === 'none') persona += '\nDieser Bot hat keinen Zugriff auf den PC (keine Klicks, keine Bildschirmfotos).';
   if (prefs.access === 'read') persona += '\nDieser Bot darf am PC nur Bildschirmfotos machen, nicht klicken oder tippen.';
   if (prefs.folders?.length) persona += `\nArbeite am PC nur in diesen Ordnern: ${prefs.folders.join(', ')}.`;
@@ -329,6 +395,7 @@ async function runTurn(device, job) {
   const srv = await import('./desktopServer.js');
   const sp = await srv.serverPrefs(job.user_id).catch(() => ({}));
   const toolsUsed = [];
+  job.trace = [];
   let last = '';
   const maxSteps = Number(prefs.maxSteps) || 8;
   const deadline = Date.now() + (Number(prefs.timeoutMin) || 10) * 60_000;
@@ -340,7 +407,9 @@ async function runTurn(device, job) {
     const out = await complete(job.task || 'agent', { messages, tools: TOOLS, maxTokens: job.task === 'agent-long' ? 2000 : 800 }, { cap: 'text', tries: 4 });
     const text = scrubAnswer(String(out?.text ?? out?.content ?? '').trim());
     const calls = out?.toolCalls ?? out?.tool_calls ?? [];
-    srv.recordUsage(job.user_id, botId, srv.usageLabel(job.modelId), { usage: out?.usage, promptChars: JSON.stringify(messages).length, outChars: text.length + JSON.stringify(calls).length, userMsg: step === 0 ? 1 : 0, asstMsg: calls.length ? 0 : 1 }).catch(() => {});
+    srv.recordUsage(job.user_id, botId, srv.usageLabel(job.modelId), { usage: out?.usage, promptChars: JSON.stringify(messages).length, outChars: text.length + JSON.stringify(calls).length, userMsg: step === 0 ? 1 : 0, asstMsg: calls.length ? 0 : 1, ownKey: job.ownKey }).catch(() => {});
+    if (step === 0) srv.recordCap(job.user_id, botId, 'chat');
+    for (const c of calls) srv.recordCap(job.user_id, botId, c.function?.name || c.name);
     if (!calls.length) { last = text; break; }
     // Antwortstil „Natürlich“: kurze Zwischenstände erscheinen im Chat, während der Bot arbeitet.
     if (text && sp.replyStyle !== 'classic') await addMessage({ deviceId: device.id, userId: job.user_id, role: 'assistant', text: text.slice(0, 600), botId }).catch(() => {});
@@ -349,6 +418,7 @@ async function runTurn(device, job) {
       const name = call.function?.name || call.name;
       let args = {};
       try { args = typeof call.function?.arguments === 'string' ? JSON.parse(call.function.arguments || '{}') : (call.arguments || {}); } catch { args = {}; }
+      job.trace.push(learn.traceOf(name, args));
       if (name === 'publish_website') {
         const { publishSite } = await import('./desktopServer.js');
         const result = await publishSite(job.user_id, botId, { title: String(args.title ?? ''), html: String(args.html ?? '') });
@@ -448,6 +518,7 @@ function toolToAction(name, args) {
 
 export function resetBotState() {
   running.clear();
+  pcOwner.clear();
   activeBot.clear();
   pendingResults.clear();
   cancelled.clear();

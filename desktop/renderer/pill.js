@@ -9,9 +9,19 @@ let news = null; const NEWS_MS = 20000; const shown = new Set(); let primed = fa
 const seenMap = () => { try { return JSON.parse(localStorage.getItem('seen')) || {}; } catch { return {}; } };
 const BUBBLE = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M5 5h14a2 2 0 012 2v8a2 2 0 01-2 2h-7l-4 3v-3H5a2 2 0 01-2-2V7a2 2 0 012-2z" fill="currentColor"/></svg>';
 let lang = 'de'; let st = { status: 'idle', task: '' }; let botId = 0; let ask = null; let cfg = { w: 100, h: 100 };
-document.body.innerHTML = '<div class="island" id="isl"><span class="bub" id="bub" hidden></span><img src="../assets/apex-192.png" alt="" class="logo" id="logo"><span class="face" id="face"></span><span class="txt" id="txt"></span><i class="sdot" id="sdot"></i><span class="wave" id="wave" aria-hidden="true">👋</span></div><div class="ask" id="ask" hidden><span id="ask-t"></span><button type="button" id="ask-b"></button></div>';
+document.body.innerHTML = '<div class="island" id="isl"><span class="bub" id="bub" hidden></span><img src="../assets/apex-192.png" alt="" class="logo" id="logo"><span class="face" id="face"></span><span class="txt" id="txt"></span><i class="sdot" id="sdot"></i><span class="wave" id="wave" aria-hidden="true">👋</span><button type="button" class="rend" id="rend" hidden></button></div><div class="ask" id="ask" hidden><span id="ask-t"></span><button type="button" id="ask-b"></button></div>';
+const RL = { de: ['Fernsteuerung aktiv', 'Beenden'], en: ['Remote control active', 'End'], es: ['Control remoto activo', 'Finalizar'], fr: ['Contrôle à distance actif', 'Terminer'], it: ['Controllo remoto attivo', 'Termina'], tr: ['Uzaktan kontrol etkin', 'Bitir'] };
 function render() {
   const t = L[lang] || L.en;
+  const rem = !!st.remote;
+  $('isl').classList.toggle('remote', rem); $('rend').hidden = !rem;
+  if (rem) {
+    const r = RL[lang] || RL.en;
+    $('logo').hidden = true; $('face').hidden = true; $('bub').hidden = true; $('wave').hidden = true; $('ask').hidden = true;
+    $('sdot').hidden = false; $('sdot').className = 'sdot rem';
+    $('txt').textContent = `${r[0]} · ${st.remote.by || ''}`; $('rend').textContent = r[1]; $('isl').title = '';
+    return;
+  }
   const msg = !!news && st.status === 'idle' && !ask;
   const idle = st.status === 'idle' && !ask && !msg;
   $('logo').hidden = !idle; $('face').hidden = idle;
@@ -54,6 +64,8 @@ document.addEventListener('mousedown', (e) => { down = e.screenX; });
 document.addEventListener('mouseup', (e) => {
   if (down != null && Math.abs(e.screenX - down) > 8) { window.apex.island?.dragX(e.screenX - down); down = null; return; }
   down = null;
+  if (e.target.closest('#rend')) { window.apex.endRemote?.(); return; }
+  if (st.remote) return;
   if (e.target.closest('.island, .ask')) { window.apex.dock.open(botId); if (news && news.botId === botId) { news = null; render(); } }
 });
 render(); poll(); setInterval(poll, 3000);

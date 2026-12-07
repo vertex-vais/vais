@@ -19,3 +19,8 @@ body { display: flex; flex-direction: column; align-items: center; gap: 6px; pad
 .island:not(.news):not(.busy) .txt { display: none; }
 .wave { font-size: 15px; line-height: 1; display: inline-block; transform-origin: 70% 70%; animation: wave 2.4s ease-in-out 1; }
 @keyframes wave { 0%,60%,100% { transform: rotate(0); } 10%,30% { transform: rotate(14deg); } 20%,40% { transform: rotate(-8deg); } }
+.island.remote { background: #1a0b0b; box-shadow: 0 0 0 1.5px #ef4444, 0 6px 22px rgba(239,68,68,.35); }
+.sdot.rem { background: #ef4444; animation: rempulse 1.2s ease-in-out infinite; }
+@keyframes rempulse { 50% { opacity: .35; } }
+.rend { margin-left: auto; border: 0; border-radius: 999px; padding: 3px 10px; background: #ef4444; color: #fff; font: 600 11px/1.4 inherit; cursor: pointer; flex: none; }
+.rend:hover { background: #dc2626; }

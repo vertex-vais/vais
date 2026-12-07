@@ -26,6 +26,8 @@ let obStep = null;
 let bots = [];
 let last = {};
 let current = 0;
+let threadOf = {}; // botId → aktiver Thread (0 = Hauptchat)
+const curThread = () => Number(threadOf[current]) || 0;
 let openTabs = store.get('tabs', [0]);
 let hist = [0]; let histPos = 0;
 let view = 'chat';
@@ -291,6 +293,7 @@ function selectBot(id, { push = true } = {}) {
   if (push && hist[histPos] !== id) { hist = hist.slice(0, histPos + 1); hist.push(id); histPos = hist.length - 1; }
   dividerAt = seen[id] ?? 0;
   setView('chat');
+  paintThread(); loadThreads();
   renderComposer();
   loadState(true);
   if (!$('side').hidden) renderSide();
@@ -300,13 +303,68 @@ function renderComposer() {
   if ($('input')) $('input').placeholder = T('messageTo', b.name);
 }
 
+// ── Threads (Hauptchat + weitere pro Bot) ─────────
+let threadList = [];
+function paintThread() {
+  const th = threadList.find((x) => x.id === curThread());
+  if ($('thread-name')) $('thread-name').textContent = th && !th.main ? th.title : T('mainChat');
+}
+async function loadThreads() {
+  try { threadList = (await api('GET', `/api/desktop/bots/${current}/threads`)).threads || []; } catch { threadList = []; }
+  paintThread();
+  return threadList;
+}
+function switchThread(id) {
+  if (curThread() === id) return;
+  threadOf[current] = id; messages = []; lastSig = ''; renderMessages.done = false;
+  paintThread(); loadState(true);
+}
+async function openThreadMenu() {
+  const menu = $('thread-menu');
+  if (!menu.hidden) { menu.hidden = true; return; }
+  await loadThreads();
+  const cur = curThread();
+  menu.innerHTML = threadList.map((x) => `<button type="button" role="menuitem" class="th-item ${x.id === cur ? 'on' : ''}" data-th="${x.id}"><span>${esc(x.main ? T('mainChat') : x.title)}</span>${x.busy ? '<i class="th-busy"></i>' : ''}${x.id === cur ? '<b>✓</b>' : ''}</button>`).join('')
+    + `<hr><button type="button" class="th-item" data-th-new>＋ ${esc(T('newThread'))}</button>`
+    + (cur ? `<button type="button" class="th-item" data-th-ren>${esc(T('renameThread'))}</button><button type="button" class="th-item danger" data-th-del>${esc(T('deleteThread'))}</button>` : '');
+  menu.hidden = false;
+}
+document.addEventListener('click', async (e) => {
+  if (e.target.closest('#thread-pick')) { e.stopPropagation(); openThreadMenu(); return; }
+  const menu = $('thread-menu');
+  if (!menu || menu.hidden) return;
+  const it = e.target.closest('.th-item');
+  if (!it) { menu.hidden = true; return; }
+  menu.hidden = true;
+  if (it.dataset.th !== undefined) { switchThread(Number(it.dataset.th)); return; }
+  if (it.hasAttribute('data-th-new')) {
+    const title = await askText(T('newThread'), '');
+    if (title == null) return;
+    try { const r = await api('POST', `/api/desktop/bots/${current}/threads`, { title: title || T('newThread') }); threadList.push(r.thread); switchThread(r.thread.id); } catch (err) { toast(cleanErr(err)); }
+    return;
+  }
+  if (it.hasAttribute('data-th-ren')) {
+    const th = threadList.find((x) => x.id === curThread());
+    const title = await askText(T('renameThread'), th?.title || '');
+    if (!title) return;
+    await api('PATCH', `/api/desktop/threads/${curThread()}`, { title }).catch((err) => toast(cleanErr(err)));
+    await loadThreads();
+    return;
+  }
+  if (it.hasAttribute('data-th-del')) {
+    if (!confirm(T('confirmDeleteThread'))) return;
+    await api('DELETE', `/api/desktop/threads/${curThread()}`).catch((err) => toast(cleanErr(err)));
+    threadOf[current] = 0; await loadThreads(); loadState(true);
+  }
+});
+
 // ── Chat ─────────────────────────────────────────
 let working = []; let sending = false; let replyTo = null; let chatPrefs = { bot: -1, prefs: {} }; // eslint-disable-line no-unused-vars
 async function loadState(force) {
   try {
     if (chatPrefs.bot !== current) { const id = current; api('GET', `/api/desktop/bots/${id}/prefs`).then((r) => { chatPrefs = { bot: id, prefs: r.prefs || {} }; sidePrefs = r.prefs; lastSig = ''; renderMessages(); }).catch(() => {}); chatPrefs = { bot: id, prefs: {} }; }
-    const s = await api('GET', `/api/desktop/state?botId=${current}`);
-    if (Number(s.botId) !== current) return;
+    const s = await api('GET', `/api/desktop/state?botId=${current}&threadId=${curThread()}`).catch((e) => { if (e.status === 404 && curThread()) { threadOf[current] = 0; paintThread(); } throw e; });
+    if (Number(s.botId) !== current || Number(s.threadId || 0) !== curThread()) return;
     messages = s.messages || []; working = s.working || []; stateData = s;
     app.approvals = s.approvals || [];
     const top = messages.filter((m) => m.role !== 'user' && m.kind !== 'log').at(-1);
@@ -407,7 +465,7 @@ async function sendText(text) {
   if (!text || sending) return;
   sending = true; $('send').disabled = true;
   try {
-    await api('POST', '/api/desktop/messages', { text, botId: current });
+    await api('POST', '/api/desktop/messages', { text, botId: current, threadId: curThread() });
     if (!working.includes(current)) working = [...working, current];
     await loadState(true); loadBots();
     return true;
@@ -1137,7 +1195,7 @@ async function renderSide() {
     <div class="sp-group"><label>${esc(T('name'))}<input id="sp-name" maxlength="60" value="${esc(b.name)}" ${b.main ? 'disabled' : ''}></label><label>${esc(T('titleL'))}<input id="sp-title" maxlength="40" value="${esc(b.title || '')}" placeholder="${esc(T('titlePh'))}"></label><label>${esc(T('descL'))}<textarea id="sp-desc" rows="3" maxlength="400">${esc(b.description || '')}</textarea></label></div>
     <h4>${esc(T('brain'))}</h4><div class="sp-group">${b.main ? s('model', 'brain', T('model'), '<small>ApeX</small>') : r('model', 'brain', T('model'), mLabel(b.model || 'apex'), mLabel(b.model || 'apex'))}${r('fallbacks', 'refresh', T('fallbacks'), P.fallbackMode === 'off' ? T('off') : P.fallbackMode === 'ask' ? T('askFirst') : (P.fallbacks?.length ? `${P.fallbacks.length} · ${T('autoSwitch')}` : T('askFirst')))}${s('color', 'eye', T('chatColor'), sel('id="sp-chatcolor"', [['', T('botColorDef')], ['none', T('none')], ...COLORS.slice(0, 10).map((c) => [c, c])], P.chatColor || ''))}</div>
     <h4>${esc(T('voice'))}</h4><div class="sp-group">${s('talk', 'mic', T('voiceTalk'), sel('id="sp-talk"', [['default', T('standard')], ['off', T('off')]], P.voiceTalk || 'default'))}${s('tts', 'chat', T('ttsAnswers'), sel('id="sp-tts"', [['', T('off')], ['default', T('standard')], ...voices.map((v) => [v.name, v.name])], P.ttsVoice || ''))}</div>
-    <h4>${esc(T('knowledge'))}</h4><div class="sp-group">${r('instructions', 'book', T('instructions'), '')}${r('memories', 'brain', T('memories'), T('nSaved', C.memories || 0))}${r('skills', 'skill', T('skills'), T('nAssigned', 0))}${r('files', 'folder', T('files'), C.fileBytes ? `${Math.max(1, Math.round(C.fileBytes / 1000))} KB` : '0 KB')}${r('tables', 'list', T('tables'), T('nTables', C.tables || 0))}</div>
+    <h4>${esc(T('knowledge'))}</h4><div class="sp-group">${r('instructions', 'book', T('instructions'), '')}${r('memories', 'brain', T('memories'), T('nSaved', C.memories || 0))}${r('skills', 'skill', T('skills'), T('nLearned', C.skills || 0))}${r('files', 'folder', T('files'), C.fileBytes ? `${Math.max(1, Math.round(C.fileBytes / 1000))} KB` : '0 KB')}${r('tables', 'list', T('tables'), T('nTables', C.tables || 0))}</div>
     <h4>${esc(T('tasks'))}</h4><div class="sp-group">${r('routines', 'clock', T('routines'), T('nSetUp', C.routines || 0))}${r('usage', 'sparkle', T('usage'), T('nDone', C.tasksDone || 0))}${r('apps', 'apps', 'Apps', P.apps ? `${P.apps.length}` : T('allApps'))}${b.main ? '' : r('publish', 'globe', T('publishBot'), '')}</div>
     <h4>${esc(T('rules'))}</h4><div class="sp-group">${s('access', 'shield', T('accessL'), sel('id="sp-access"', [['full', T('accFull')], ['ask', T('askFirst')], ['read', T('accRead')], ['none', T('accNone')]], P.access || 'full'))}${r('folders', 'folder', T('foldersL'), P.folders?.length ? `${P.folders.length}` : T('allFiles'))}${r('advanced', 'gear', T('advanced'), '')}</div>
     <div class="sp-group">${s('notify', 'bell', T('notifyMe'), sel('id="sp-notify"', [['default', T('standard')], ['all', T('nAll')], ['mentions', T('nMentionsQ')], ['none', T('nNone')]], P.notify || 'default'))}</div>
@@ -1156,7 +1214,11 @@ async function renderSidePage(b) {
       ${pg === 'files' ? `<label class="btn ghost small file-btn">${esc(T('uploadFile'))}<input type="file" id="spp-upload" accept=".txt,.md,.csv,.json,.html,.js,.py,.xml,.yml,.yaml,.log" hidden></label><p class="muted small">${esc(T('filesSub'))}</p>` : `<input id="spp-tname" placeholder="${esc(T('name'))}"><textarea id="spp-tcsv" rows="6" placeholder="Spalte A,Spalte B"></textarea><button type="button" class="btn small" id="spp-tsave">${esc(T('save'))}</button>`}`;
     return;
   }
-  if (pg === 'skills') { el.innerHTML = `<p class="muted">${esc(T('soonAvail'))}</p>`; return; }
+  if (pg === 'skills') {
+    const k = (await api('GET', `/api/desktop/bots/${b.id}/skills`).catch(() => ({ skills: [] }))).skills || [];
+    el.innerHTML = `<p class="muted small">${esc(T('skillsHint'))}</p>` + (k.length ? k.map((x) => `<div class="sp-item"><span><b>${esc(x.title)}</b>${x.status === 'pending' ? ` <small class="muted">· ${esc(T('skillPending'))}</small>` : x.status === 'off' ? ` <small class="muted">· ${esc(T('off'))}</small>` : ''}<br><small class="muted">${esc(x.steps)}</small></span>${x.status !== 'pending' ? `<button type="button" class="icon-btn" data-spp-skilltog="${x.id}:${x.status === 'on' ? 'off' : 'on'}" title="${esc(x.status === 'on' ? T('off') : T('on'))}">${x.status === 'on' ? ICONS.pause || '⏸' : ICONS.play || '▶'}</button>` : ''}<button type="button" class="icon-btn" data-spp-skilldel="${x.id}">${ICONS.trash}</button></div>`).join('') : `<p class="muted">${esc(T('noSkills'))}</p>`);
+    return;
+  }
   if (pg === 'routines') { const rs = (await api('GET', '/api/desktop/routines')).routines.filter((r) => r.botId === b.id); el.innerHTML = rs.map((r) => `<div class="sp-item"><span><b>${esc(r.name)}</b><small class="muted"> ${esc(r.card.pills.join(' '))}</small></span></div>`).join('') || `<p class="muted">${esc(T('noRoutines'))}</p>`; el.innerHTML += `<button type="button" class="btn ghost small" data-open-routines>${esc(T('newRoutine'))}</button>`; return; }
   if (pg === 'usage') { const c = await api('GET', '/api/desktop/credits').catch(() => ({ balance: 0 })); el.innerHTML = row(T('tasksDone'), '', String(sideCounts.tasksDone || 0)) + row('✦ Credits', T('creditsSub'), String(c.balance)); return; }
   if (pg === 'apps') {
@@ -1187,6 +1249,8 @@ $('side').addEventListener('click', async (e) => {
   }
   if (el('#sp-delete')) { if (!confirm(T('confirmDelete', b.name))) return; await api('DELETE', `/api/desktop/bots/${b.id}`).catch((err) => toast(cleanErr(err))); openTabs = openTabs.filter((t) => t !== b.id); store.set('tabs', openTabs); $('side').hidden = true; await loadBots(); return selectBot(0); }
   if (el('#spp-save-instr')) { if (b.main) await savePrefs({ instructions: $('spp-instr').value }); else await saveBot({ instructions: $('spp-instr').value }); return toast(T('saved')); }
+  if (el('[data-spp-skilldel]')) { if (confirm(T('confirmDeleteSkill'))) await api('DELETE', `/api/desktop/bots/${b.id}/skills/${el('[data-spp-skilldel]').dataset.sppSkilldel}`).catch(() => {}); return renderSidePage(b); }
+  if (el('[data-spp-skilltog]')) { const [id, st] = el('[data-spp-skilltog]').dataset.sppSkilltog.split(':'); await api('PATCH', `/api/desktop/bots/${b.id}/skills/${id}`, { status: st }).catch(() => {}); return renderSidePage(b); }
   if (el('[data-spp-mem]')) { await api('DELETE', `/api/desktop/bots/${b.id}/memories/${el('[data-spp-mem]').dataset.sppMem}`); return renderSidePage(b); }
   if (el('[data-spp-file]')) { await api('DELETE', `/api/desktop/bots/${b.id}/files/${el('[data-spp-file]').dataset.sppFile}`); return renderSidePage(b); }
   if (el('#spp-tsave')) { await api('POST', `/api/desktop/bots/${b.id}/files`, { kind: 'table', name: $('spp-tname').value, content: $('spp-tcsv').value }).catch((err) => toast(cleanErr(err))); return renderSidePage(b); }

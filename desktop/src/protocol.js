@@ -9,6 +9,24 @@ const BUTTONS = ['left', 'right', 'middle'];
 // Erlaubte Tasten für „key“ (Kombinationen mit +, z. B. „Control+C“)
 const KEYS = /^(Control|Ctrl|Shift|Alt|Option|Meta|Cmd|Command|Super|Enter|Return|Tab|Escape|Esc|Backspace|Delete|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|F([1-9]|1[0-2])|[A-Za-z0-9])(\+(Control|Ctrl|Shift|Alt|Option|Meta|Cmd|Command|Super|Enter|Return|Tab|Escape|Esc|Backspace|Delete|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|F([1-9]|1[0-2])|[A-Za-z0-9]))*$/;
 
+const SID = /^[\w-]{16,64}$/;
+const RKEY = /^((Control|Ctrl|Shift|Alt|Meta|Cmd|Super|Enter|Tab|Escape|Backspace|Delete|Insert|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|CapsLock|F([1-9]|1[0-2])|[A-Za-z0-9])\+)*(Control|Ctrl|Shift|Alt|Meta|Cmd|Super|Enter|Tab|Escape|Backspace|Delete|Insert|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|CapsLock|F([1-9]|1[0-2])|[A-Za-z0-9])$/;
+const frac = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 1;
+// Fernsteuerungs-Eingabe prüfen (gleiche Regeln wie auf dem Server; Koordinaten 0…1)
+function cleanRemoteInput(e) {
+  if (!e || typeof e !== 'object') return null;
+  const b = e.b ?? 'left';
+  switch (e.t) {
+    case 'move': return frac(e.x) && frac(e.y) ? { t: 'move', x: e.x, y: e.y } : null;
+    case 'down': case 'up': return frac(e.x) && frac(e.y) && BUTTONS.includes(b) ? { t: e.t, x: e.x, y: e.y, b } : null;
+    case 'click': return frac(e.x) && frac(e.y) && BUTTONS.includes(b) ? { t: 'click', x: e.x, y: e.y, b, n: e.n === 2 ? 2 : 1 } : null;
+    case 'wheel': { const dx = Math.trunc(Number(e.dx) || 0); const dy = Math.trunc(Number(e.dy) || 0); return Math.abs(dx) <= 50 && Math.abs(dy) <= 50 && (dx || dy) ? { t: 'wheel', dx, dy } : null; }
+    case 'key': return typeof e.k === 'string' && RKEY.test(e.k) ? { t: 'key', k: e.k } : null;
+    case 'text': return typeof e.s === 'string' && e.s.length > 0 && e.s.length <= 500 ? { t: 'text', s: [...e.s].filter((c) => c === '\n' || c === '\t' || c.charCodeAt(0) >= 32).join('') } : null;
+    default: return null;
+  }
+}
+
 const isInt = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
 
 // Prüft eine Aktion. Liefert { ok: true, action } oder { ok: false, error }.
@@ -65,11 +83,17 @@ function parseServerMessage(raw) {
       return v.ok ? { type: 'action', id: msg.id, action: v.action, reason: String(msg.reason ?? '').slice(0, 300) } : { type: 'invalid', id: msg.id, error: v.error };
     }
     case 'revoked': return { type: 'revoked' };
+    case 'remote.request': return SID.test(String(msg.sid)) ? { type: 'remote.request', sid: msg.sid, by: String(msg.by ?? '').slice(0, 80), owner: !!msg.owner, ask: msg.ask !== false, learn: msg.learn === true } : null;
+    case 'remote.input': return SID.test(String(msg.sid)) && Array.isArray(msg.events) ? { type: 'remote.input', sid: msg.sid, events: msg.events.slice(0, 60).map(cleanRemoteInput).filter(Boolean) } : null;
+    case 'remote.signal': return SID.test(String(msg.sid)) && msg.data && typeof msg.data === 'object' ? { type: 'remote.signal', sid: msg.sid, data: msg.data } : null;
+    case 'remote.clipboard': return SID.test(String(msg.sid)) && typeof msg.text === 'string' ? { type: 'remote.clipboard', sid: msg.sid, text: msg.text.slice(0, 20000), paste: !!msg.paste } : null;
+    case 'remote.end': return SID.test(String(msg.sid)) ? { type: 'remote.end', sid: msg.sid, reason: String(msg.reason ?? '').slice(0, 120) } : null;
     default: return null;
   }
 }
 
-const hello = ({ token, device, version, platform, permission, previewEnabled }) => JSON.stringify({ type: 'hello', protocol: VERSION, token, device, version, platform, permission: permission || 'ask', previewEnabled: !!previewEnabled, capabilities: ACTIONS });
+const localTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
+const hello = ({ token, device, version, platform, permission, previewEnabled }) => JSON.stringify({ type: 'hello', protocol: VERSION, token, device, version, platform, permission: permission || 'ask', previewEnabled: !!previewEnabled, capabilities: [...ACTIONS, 'remote'], tz: localTz() });
 const result = (id, ok, data) => JSON.stringify(ok ? { type: 'result', id, ok: true, data } : { type: 'result', id, ok: false, error: String(data ?? 'Fehler') });
 const stop = (reason) => JSON.stringify({ type: 'control.stop', reason });
 
@@ -87,4 +111,4 @@ function describeAction(a) {
   }
 }
 
-module.exports = { VERSION, STATUS, ACTIONS, validateAction, parseServerMessage, hello, result, stop, describeAction };
+module.exports = { VERSION, STATUS, ACTIONS, cleanRemoteInput, validateAction, parseServerMessage, hello, result, stop, describeAction };

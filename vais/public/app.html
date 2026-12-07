@@ -144,6 +144,7 @@
             <button type="button" class="ab-tab" data-ab="pair" data-en="Connect PC">PC verbinden</button>
             <button type="button" class="ab-tab" data-ab="chat" data-en="Chat">Chat</button>
             <button type="button" class="ab-tab" data-ab="remote" data-en="Remote control">Fernsteuerung</button>
+            <button type="button" class="ab-tab" data-ab="join" data-en="Join">Mitglied werden</button>
           </nav>
 
           <article class="ab-card" id="ab-howto" data-ab-panel="info">
@@ -201,13 +202,14 @@
               <div class="ab-chatpane">
                 <header class="ab-mhead">
                   <button type="button" class="ab-fab" id="ab-back" aria-label="Zurück" data-en-aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-                  <button type="button" class="ab-hpill" id="ab-hpill"><span class="ab-hface" id="ab-hface"></span><span class="ab-htext"><b id="ab-hname">ApeX</b><small data-en="Main chat">Haupt-Chat</small></span></button>
+                  <button type="button" class="ab-hpill" id="ab-hpill"><span class="ab-hface" id="ab-hface"></span><span class="ab-htext"><b id="ab-hname">ApeX</b><small id="ab-hthread" data-en="Main chat">Haupt-Chat</small></span></button>
                   <button type="button" class="ab-fab" id="ab-more" aria-label="Mehr" data-en-aria-label="More" aria-expanded="false">…</button>
                 </header>
                 <div class="ab-moremenu" id="ab-moremenu">
                 <div class="ab-toolbar">
                   <span class="ab-chat-title" id="ab-chat-title">ApeX</span>
                   <select class="input" id="ab-device" aria-label="PC"></select>
+                  <select class="input" id="ab-thread" aria-label="Thread"></select>
                   <span id="ab-online" class="ab-dot" hidden></span>
                 </div>
                 <div class="ab-toolbar ab-qbar">
@@ -256,18 +258,50 @@
           <article class="ab-card ab-remote" id="ab-remote" data-ab-panel="remote">
             <div class="ab-rhead">
               <h2 data-en="Remote control">Fernsteuerung</h2>
-              <span class="ab-soon" data-en="Controlling from the browser: coming soon">Steuern vom Browser: kommt bald</span>
+              <span class="ab-soon" id="ab-rbadge" data-en="Ready">Bereit</span>
             </div>
-            <p class="muted" data-en="Watch your PC live here (view only). The preview must be switched on on the PC: Settings → Remote control. A clear indicator shows on the PC while it streams.">Sieh deinen PC hier live (nur ansehen). Die Vorschau muss am PC eingeschaltet sein: Einstellungen → Fernsteuerung. Am PC leuchtet ein Hinweis, solange gestreamt wird.</p>
+            <p class="muted" data-en="Control your PC from here with mouse, touch, keyboard and clipboard. First allow it on the PC (Settings → Remote control). Every session is confirmed on the PC, the screen edge glows and the island shows “End”. Emergency stop on the PC: Ctrl+Shift+Esc.">Steuere deinen PC von hier aus mit Maus, Touch, Tastatur und Zwischenablage. Erlaube es zuerst am PC (Einstellungen → Fernsteuerung). Jede Sitzung wird am PC bestätigt, der Bildschirmrand leuchtet und die Insel zeigt „Beenden“. Not-Aus am PC: Strg+Umschalt+Esc.</p>
             <div class="ab-rrow">
               <label for="ab-rdev" data-en="PC">PC</label>
               <select id="ab-rdev"></select>
               <span id="ab-rstate" class="ab-online"></span>
+              <button type="button" class="btn primary" id="ab-rgo" data-en="Control">Steuern</button>
+              <button type="button" class="btn danger" id="ab-rstop" hidden data-en="End">Beenden</button>
             </div>
-            <div class="ab-rview">
-              <img id="ab-rprev" class="ab-preview" alt="" hidden>
-              <p id="ab-roff" class="muted" data-en="No live view. Switch on the screen preview on the PC.">Keine Live-Ansicht. Schalte die Bildschirm-Vorschau am PC ein.</p>
+            <p class="msg" id="ab-rinfo" role="status"></p>
+            <div class="ab-rbar" id="ab-rbar" hidden>
+              <button type="button" class="chip" id="ab-rlock" aria-pressed="false" data-en="Lock">Sperren</button>
+              <button type="button" class="chip" id="ab-rfull" data-en="Full screen">Vollbild</button>
+              <button type="button" class="chip" id="ab-rkbd" data-en="Keyboard">Tastatur</button>
+              <button type="button" class="chip" id="ab-rclipbtn" data-en="Clipboard">Zwischenablage</button>
+              <button type="button" class="chip" id="ab-rhold" aria-pressed="false" data-rkey="hold" data-en="Hold left button">Linke Taste halten</button>
+              <button type="button" class="chip" data-rkey="Escape">Esc</button>
+              <button type="button" class="chip" data-rkey="Tab">Tab</button>
+              <button type="button" class="chip" data-rkey="Meta" data-en="Win key">Win</button>
+              <button type="button" class="chip" data-rkey="Alt+Tab">Alt+Tab</button>
+              <button type="button" class="chip" data-rkey="Control+C" data-en="Ctrl+C">Strg+C</button>
+              <button type="button" class="chip" data-rkey="Control+V" data-en="Ctrl+V">Strg+V</button>
+              <button type="button" class="chip" data-rkey="Control+Z" data-en="Ctrl+Z">Strg+Z</button>
             </div>
+            <div class="ab-rclip" id="ab-rclip" hidden>
+              <textarea id="ab-rcliptext" rows="3" maxlength="20000" placeholder="Text für den PC" data-en-placeholder="Text for the PC"></textarea>
+              <div class="ab-rrow">
+                <button type="button" class="btn" id="ab-rclipsend" data-en="Copy to PC">Auf den PC kopieren</button>
+                <button type="button" class="btn" id="ab-rclippaste" data-en="Paste on PC">Am PC einfügen</button>
+              </div>
+              <div class="ab-rpcclip" id="ab-rpcclip" hidden>
+                <small class="muted" data-en="Copied on the PC:">Am PC kopiert:</small>
+                <pre id="ab-rpcclip-t"></pre>
+                <button type="button" class="btn" id="ab-rpcclip-copy" data-en="Copy here">Hier kopieren</button>
+              </div>
+            </div>
+            <div class="ab-rview ab-rstage" id="ab-rstage" tabindex="0" aria-label="Bildschirm des PCs" data-en-aria-label="PC screen">
+              <video id="ab-rvideo" autoplay playsinline muted hidden></video>
+              <img id="ab-rimg" alt="" hidden draggable="false">
+              <img id="ab-rprev" class="ab-preview" alt="" hidden draggable="false">
+              <p id="ab-roff" class="muted" data-en="No live view. Switch on the screen preview on the PC to watch, or press “Control”.">Keine Live-Ansicht. Schalte am PC die Bildschirm-Vorschau ein, um zuzusehen, oder drücke „Steuern“.</p>
+            </div>
+            <input id="ab-rkbdin" class="ab-rkbdin" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Tastatur" data-en-aria-label="Keyboard">
             <h3 data-en="Who may control remotely">Wer darf fernsteuern</h3>
             <div class="ab-rrow">
               <select id="ab-rwho" aria-label="Wer darf fernsteuern" data-en-aria-label="Who may control remotely">
@@ -279,6 +313,17 @@
             </div>
             <label class="ab-rcheck"><input type="checkbox" id="ab-rask"> <span data-en="Ask on the PC before every session">Vor jeder Sitzung am PC fragen</span></label>
             <p class="msg" id="ab-rmsg" role="status"></p>
+          </article>
+
+          <article class="ab-card ab-join" id="ab-join" data-ab-panel="join">
+            <h2 data-en="Join a server">Mitglied werden</h2>
+            <p class="muted" data-en="Got an invite code from someone? Enter it here. What you may do depends on the role they gave you.">Hast du einen Einladungscode bekommen? Gib ihn hier ein. Was du darfst, bestimmt die Rolle, die dir gegeben wurde.</p>
+            <form class="ab-rrow" id="ab-join-form">
+              <input id="ab-join-code" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="Code, z. B. K7M2QX9P" data-en-placeholder="Code, e.g. K7M2QX9P" aria-label="Einladungscode" data-en-aria-label="Invite code">
+              <button class="btn" type="submit" data-en="Join">Beitreten</button>
+            </form>
+            <p class="msg" id="ab-join-msg" role="status"></p>
+            <ul class="ab-device-list" id="ab-servers"></ul>
           </article>
 
           <article class="ab-card ab-safety" id="ab-safety" data-ab-panel="safety">

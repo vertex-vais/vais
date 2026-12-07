@@ -28,16 +28,43 @@ export function usageLabel(model) {
   return { apex: 'ApeX', 'apex:fast': 'ApeX Schnell', 'apex:strong': 'ApeX Stark', 'apex:code': 'ApeX Code', 'apex:vision': 'ApeX Vision', 'apex:think': 'ApeX Denken', 'apex:long': 'ApeX Lang' }[m] || APEX_LABEL[m] || 'ApeX';
 }
 
+// Kosten-Schätzung für eigene Schlüssel (USD je 1 Mio. Token, Listenpreise, gerundet). Unbekannt = 0.
+const PRICES = [
+  ['openrouter', /:free$/i, 0, 0],
+  ['openai', /gpt-4o-mini/i, 0.15, 0.6], ['openai', /gpt-4\.1-nano/i, 0.1, 0.4], ['openai', /gpt-4\.1-mini/i, 0.4, 1.6], ['openai', /gpt-4\.1/i, 2, 8], ['openai', /gpt-4o/i, 2.5, 10], ['openai', /o[34]-mini/i, 1.1, 4.4], ['openai', /gpt-5-mini/i, 0.25, 2], ['openai', /gpt-5-nano/i, 0.05, 0.4], ['openai', /gpt-5/i, 1.25, 10], ['openai', /./, 0.4, 1.6],
+  ['groq', /8b|instant/i, 0.05, 0.08], ['groq', /70b|versatile/i, 0.59, 0.79], ['groq', /./, 0.2, 0.4],
+  ['mistral', /large/i, 2, 6], ['mistral', /medium/i, 0.4, 2], ['mistral', /./, 0.1, 0.3],
+  ['gemini', /pro/i, 1.25, 10], ['gemini', /2\.5-flash-lite|flash-lite/i, 0.1, 0.4], ['gemini', /2\.5-flash/i, 0.3, 2.5], ['gemini', /./, 0.1, 0.4],
+  ['cerebras', /./, 0.1, 0.1], ['deepseek', /./, 0.27, 1.1], ['xai', /mini|fast/i, 0.3, 0.5], ['xai', /./, 3, 15], ['anthropic', /haiku/i, 0.8, 4], ['anthropic', /opus/i, 15, 75], ['anthropic', /./, 3, 15],
+  ['openrouter', /./, 0.5, 1.5],
+];
+export function estimateCostMicro(provider, model, input, output) {
+  const p = String(provider || '').toLowerCase(); const m = String(model || '');
+  const row = PRICES.find(([prov, re]) => prov === p && re.test(m || 'x'));
+  if (!row) return 0;
+  return Math.round((input * row[2] + output * row[3])); // USD/1M Token × Token = Mikro-USD
+}
+
+// Fähigkeiten (Werkzeuge) zählen – ohne Inhalte, nur wie oft.
+await run(`CREATE TABLE IF NOT EXISTS apex_usage_caps (user_id INTEGER NOT NULL, bot_id INTEGER NOT NULL, day TEXT NOT NULL, cap TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, bot_id, day, cap))`);
+const CAP_OF = { screenshot: 'screen', click: 'pc', double_click: 'pc', type_text: 'pc', press_key: 'pc', scroll: 'pc', move_mouse: 'pc', publish_website: 'sites', generate_image: 'images', generate_video: 'videos', remember: 'memory', write_table: 'tables', use_app: 'apps', create_routine: 'routines', chat: 'chat' };
+export async function recordCap(userId, botId, tool) {
+  const cap = CAP_OF[tool] || 'other';
+  await run(`INSERT INTO apex_usage_caps (user_id, bot_id, day, cap, n) VALUES (?, ?, ?, ?, 1) ON CONFLICT(user_id, bot_id, day, cap) DO UPDATE SET n = n + 1`, userId, Number(botId) || 0, day(), cap).catch(() => {});
+}
+
 // Token eines Durchgangs mitschreiben. usage = OpenAI-artiges usage-Objekt (falls vorhanden), sonst Schätzung.
-export async function recordUsage(userId, botId, label, { usage = null, promptChars = 0, outChars = 0, userMsg = 0, asstMsg = 0 } = {}) {
+export async function recordUsage(userId, botId, label, { usage = null, promptChars = 0, outChars = 0, userMsg = 0, asstMsg = 0, ownKey = null } = {}) {
   const input = Number(usage?.prompt_tokens ?? usage?.input_tokens ?? Math.round(promptChars / 4)) || 0;
   const output = Number(usage?.completion_tokens ?? usage?.output_tokens ?? Math.round(outChars / 4)) || 0;
   const cacheRead = Number(usage?.prompt_tokens_details?.cached_tokens ?? usage?.cache_read_input_tokens ?? 0) || 0;
   const cacheWrite = Number(usage?.cache_creation_input_tokens ?? 0) || 0;
-  await run(`INSERT INTO apex_usage_log (user_id, bot_id, day, label, input, output, cache_read, cache_write, user_msgs, asst_msgs) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  // ApeX selbst ist kostenlos (0). Eigene Schlüssel: geschätzte Kosten beim Anbieter.
+  const cost = label === 'own' && ownKey ? estimateCostMicro(ownKey.provider, ownKey.model, input, output) : 0;
+  await run(`INSERT INTO apex_usage_log (user_id, bot_id, day, label, input, output, cache_read, cache_write, user_msgs, asst_msgs, cost_micro) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(user_id, bot_id, day, label) DO UPDATE SET input = input + excluded.input, output = output + excluded.output, cache_read = cache_read + excluded.cache_read,
-    cache_write = cache_write + excluded.cache_write, user_msgs = user_msgs + excluded.user_msgs, asst_msgs = asst_msgs + excluded.asst_msgs`,
-  userId, Number(botId) || 0, day(), clean(label, 60) || 'ApeX', input, output, cacheRead, cacheWrite, userMsg, asstMsg).catch(() => {});
+    cache_write = cache_write + excluded.cache_write, user_msgs = user_msgs + excluded.user_msgs, asst_msgs = asst_msgs + excluded.asst_msgs, cost_micro = cost_micro + excluded.cost_micro`,
+  userId, Number(botId) || 0, day(), clean(label, 60) || 'ApeX', input, output, cacheRead, cacheWrite, userMsg, asstMsg, cost).catch(() => {});
 }
 
 // Server-Einstellungen (Bot-Standardwerte, Gedächtnis, Persönlichkeit, Fernsteuerung) – erlaubte Schlüssel
@@ -99,6 +126,41 @@ sitesRouter.get('/:slug', wrap(async (req, res) => {
 const ROLE_PERMS = ['chat', 'bots', 'routines', 'pc', 'settings', 'members', 'credits'];
 
 export function registerDesktopServer(desktop, { botAccess, limit }) {
+  // Threads pro Bot: Hauptchat (id 0) + eigene Threads
+  const botOk = async (req, botId) => { if (botId && !(await get('SELECT id FROM apex_bots WHERE id = ? AND user_id = ? AND deleted_at IS NULL', botId, u(req)))) throw new HttpError(404, t('Bot nicht gefunden.', 'Bot not found.')); };
+  desktop.get('/bots/:id/threads', botAccess, wrap(async (req, res) => {
+    const botId = Number(req.params.id) || 0;
+    await botOk(req, botId);
+    const rows = await all('SELECT t.id, t.title, t.created_at, t.updated_at, (SELECT COUNT(*) FROM desktop_messages m WHERE m.thread_id = t.id) n FROM apex_threads t WHERE t.user_id = ? AND t.bot_id = ? ORDER BY t.updated_at DESC LIMIT 50', u(req), botId);
+    const running = await all("SELECT DISTINCT thread_id FROM desktop_queue WHERE user_id = ? AND bot_id = ? AND status IN ('queued','running')", u(req), botId);
+    const busy = new Set(running.map((r) => Number(r.thread_id)));
+    res.json({ threads: [{ id: 0, title: t('Hauptchat', 'Main chat'), main: true, busy: busy.has(0) }, ...rows.map((r) => ({ id: Number(r.id), title: r.title, created: Number(r.created_at), updated: Number(r.updated_at), messages: Number(r.n), busy: busy.has(Number(r.id)) }))] });
+  }));
+  desktop.post('/bots/:id/threads', botAccess, wrap(async (req, res) => {
+    const botId = Number(req.params.id) || 0;
+    await botOk(req, botId);
+    limit(`threads:${u(req)}`, 60, 3600_000);
+    if (Number((await get('SELECT COUNT(*) n FROM apex_threads WHERE user_id = ? AND bot_id = ?', u(req), botId))?.n ?? 0) >= 50) throw new HttpError(400, t('Höchstens 50 Threads pro Bot.', 'At most 50 threads per bot.'));
+    const title = clean(req.body?.title, 80) || t('Neuer Thread', 'New thread');
+    const ins = await run('INSERT INTO apex_threads (user_id, bot_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', u(req), botId, title, Date.now(), Date.now());
+    res.json({ thread: { id: Number(ins.lastInsertRowid), title, created: Date.now(), updated: Date.now(), messages: 0 } });
+  }));
+  desktop.patch('/threads/:id', botAccess, wrap(async (req, res) => {
+    const title = clean(req.body?.title, 80);
+    if (!title) throw new HttpError(400, t('Bitte gib einen Namen ein.', 'Please enter a name.'));
+    await run('UPDATE apex_threads SET title = ? WHERE id = ? AND user_id = ?', title, Number(req.params.id), u(req));
+    res.json({ ok: true });
+  }));
+  desktop.delete('/threads/:id', botAccess, wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const th = await get('SELECT id FROM apex_threads WHERE id = ? AND user_id = ?', id, u(req));
+    if (!th) throw new HttpError(404, t('Thread nicht gefunden.', 'Thread not found.'));
+    await run("UPDATE desktop_queue SET status = 'cancelled', finished_at = ? WHERE thread_id = ? AND user_id = ? AND status IN ('queued','paused')", Date.now(), id, u(req));
+    await run('DELETE FROM desktop_messages WHERE thread_id = ? AND user_id = ?', id, u(req));
+    await run('DELETE FROM apex_threads WHERE id = ?', id);
+    res.json({ ok: true });
+  }));
+
   desktop.get('/server-prefs', botAccess, wrap(async (req, res) => {
     const n = Number((await get('SELECT COUNT(*) n FROM apex_bots WHERE user_id = ? AND deleted_at IS NULL', u(req)))?.n ?? 0) + 1;
     res.json({ prefs: await serverPrefs(u(req)), bots: n });
@@ -120,21 +182,22 @@ export function registerDesktopServer(desktop, { botAccess, limit }) {
     res.json({
       days, since, trackedSince: first?.d || null, totals: sum(rows),
       byLabel: group((r) => lab(r.label)), byBot: group((r) => Number(r.bot_id)), byDay: group((r) => r.day).sort((a, b) => a.key.localeCompare(b.key)),
-      ownKeys: own.length, now: Date.now(),
+      byCap: (await all(`SELECT cap, SUM(n) n FROM apex_usage_caps WHERE user_id = ? AND day >= ?${bot === null ? '' : ' AND bot_id = ?'} GROUP BY cap ORDER BY n DESC`, ...(bot === null ? [u(req), since] : [u(req), since, bot]))).map((r) => ({ key: r.cap, n: Number(r.n) })),
+      ownKeys: own.length, costEstimated: true, now: Date.now(),
     });
   }));
 
   // Rollen (Berechtigungen)
-  desktop.get('/roles', botAccess, wrap(async (req, res) => res.json({ roles: (await all('SELECT * FROM apex_roles WHERE user_id = ? ORDER BY id', u(req))).map((r) => ({ id: Number(r.id), name: r.name, color: r.color, perms: JSON.parse(r.perms || '[]') })), perms: ROLE_PERMS, members: [{ id: u(req), email: req.user.email, role: 'owner' }] })));
+  desktop.get('/roles', botAccess, wrap(async (req, res) => res.json({ roles: (await all('SELECT * FROM apex_roles WHERE user_id = ? ORDER BY id', u(req))).map((r) => ({ id: Number(r.id), name: r.name, color: r.color, perms: JSON.parse(r.perms || '[]') })), perms: ROLE_PERMS, members: [{ id: u(req), email: req.user.email, role: 'owner' }, ...(await all('SELECT m.member_id, us.email FROM apex_members m JOIN users us ON us.id = m.member_id WHERE m.owner_id = ?', u(req)).catch(() => [])).map((m) => ({ id: Number(m.member_id), email: m.email, role: 'member' }))] })));
   desktop.post('/roles', botAccess, wrap(async (req, res) => {
     limit(`roles:${u(req)}`, 30, 3600_000);
     const name = clean(req.body?.name, 40); if (!name) throw new HttpError(400, t('Bitte gib der Rolle einen Namen.', 'Please name the role.'));
     const color = /^#[0-9a-f]{6}$/i.test(req.body?.color) ? req.body.color : '#3b82f6';
     const perms = (Array.isArray(req.body?.perms) ? req.body.perms : []).filter((p) => ROLE_PERMS.includes(p));
     if (Number((await get('SELECT COUNT(*) n FROM apex_roles WHERE user_id = ?', u(req)))?.n ?? 0) >= 20) throw new HttpError(400, t('Höchstens 20 Rollen.', 'At most 20 roles.'));
-    await run('INSERT INTO apex_roles (user_id, name, color, perms, created_at) VALUES (?, ?, ?, ?, ?)', u(req), name, color, JSON.stringify(perms), Date.now());
+    const ins = await run('INSERT INTO apex_roles (user_id, name, color, perms, created_at) VALUES (?, ?, ?, ?, ?)', u(req), name, color, JSON.stringify(perms), Date.now());
     await audit(u(req), `role:create:${name}`);
-    res.json({ ok: true });
+    res.json({ ok: true, id: Number(ins.lastInsertRowid ?? 0) || null });
   }));
   desktop.delete('/roles/:id', botAccess, wrap(async (req, res) => {
     const r = await get('SELECT name FROM apex_roles WHERE id = ? AND user_id = ?', Number(req.params.id), u(req));
@@ -152,7 +215,7 @@ export function registerDesktopServer(desktop, { botAccess, limit }) {
 
   // Protokoll mit Filter
   desktop.get('/audit', botAccess, wrap(async (req, res) => {
-    const f = ['settings', 'role', 'site', 'bot', 'member', 'import', 'export'].includes(req.query.kind) ? req.query.kind : null;
+    const f = ['settings', 'role', 'site', 'bot', 'member', 'import', 'export', 'remote'].includes(req.query.kind) ? req.query.kind : null;
     const rows = await all(`SELECT text, created_at FROM apex_audit WHERE user_id = ?${f ? ' AND text LIKE ?' : ''} ORDER BY id DESC LIMIT 200`, ...(f ? [u(req), `${f}:%`] : [u(req)]));
     res.json({ entries: rows.map((r) => ({ text: r.text, at: Number(r.created_at) })) });
   }));

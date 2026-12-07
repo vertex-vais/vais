@@ -27,3 +27,4 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .q-form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .q-form input { flex: 1; background: #262626; border: 1px solid rgba(255, 255, 255, .1); border-radius: 999px; color: #eee; padding: 7px 12px; outline: none; }
 .q-form button { width: 32px; height: 32px; border-radius: 50%; border: 0; background: #fff; color: #111; cursor: pointer; font-weight: 700; }
+.q-th { margin-left: auto; max-width: 120px; background: #2a2a2a; color: #eee; border: 1px solid rgba(255,255,255,.12); border-radius: 8px; font-size: 12px; padding: 2px 4px; }

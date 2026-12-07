@@ -1,4 +1,5 @@
 import { t, LANG } from './i18n.js';
+import { initRemote, loadTargets, remoteActive, endRemote } from './apexremote.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -10,6 +11,8 @@ let previewTimer;
 let camStream;
 let bots = [];
 let botId = 0;
+let threadId = 0;
+let threads = [];
 let working = [];
 let lastLogSig = '';
 
@@ -32,8 +35,34 @@ export function applyApexBotAccess(ok) {
 }
 
 export function showApexBot() {
-  openTab('info', { scroll: false });
+  let code = '';
+  try { code = sessionStorage.getItem('apexJoin') || ''; sessionStorage.removeItem('apexJoin'); } catch { /* privat */ }
+  if (code) { const i = $('#ab-join-code'); if (i) i.value = code; setTimeout(() => openTab('join'), 300); } else openTab('info', { scroll: false });
   refreshAll();
+  loadServers();
+}
+
+async function loadServers() {
+  const ul = $('#ab-servers');
+  if (!ul) return;
+  try {
+    const { servers } = await apiGet('/api/desktop/memberships');
+    ul.innerHTML = servers.map((x) => `<li><b></b><small></small><button type="button" class="btn ghost-btn small" data-leave="${x.ownerId}">${esc(t('Verlassen', 'Leave'))}</button></li>`).join('');
+    servers.forEach((x, i) => { const li = ul.children[i]; li.querySelector('b').textContent = t(`Server von ${x.name}`, `Server of ${x.name}`); li.querySelector('small').textContent = ` · ${x.role}${x.devices.length ? ` · ${x.devices.length} PC` : ''}`; });
+  } catch { ul.innerHTML = ''; }
+}
+
+async function onJoin(e) {
+  e.preventDefault();
+  const msg = $('#ab-join-msg');
+  const code = $('#ab-join-code').value.trim();
+  if (!code) return;
+  try {
+    const r = await apiSend('POST', '/api/desktop/members/join', { code });
+    setMsg(msg, t(`Du bist jetzt Mitglied im Server von ${r.owner.name}.`, `You are now a member of ${r.owner.name}’s server.`), 'ok');
+    $('#ab-join-code').value = '';
+    loadServers();
+  } catch (err) { setMsg(msg, err.message, 'err'); }
 }
 
 export function initApexBot({ post, toast }) {
@@ -59,6 +88,23 @@ export function initApexBot({ post, toast }) {
   $('#ab-approvals')?.addEventListener('click', onApprove);
   wireMobileChat();
   $('#ab-rdev')?.addEventListener('change', () => startRemote());
+  initRemote({ toast: (m) => toastFn?.(m) });
+  $('#ab-thread')?.addEventListener('change', async (e) => {
+    if (e.target.value === 'new') {
+      const title = prompt(t('Name des neuen Threads', 'Name of the new thread'), '');
+      if (title == null) { e.target.value = String(threadId); return; }
+      try { const r = await apiSend('POST', `/api/desktop/bots/${botId}/threads`, { title }); threadId = r.thread.id; } catch (err) { toastFn?.(err.message); }
+    } else threadId = Number(e.target.value) || 0;
+    lastLogSig = '';
+    await loadThreads();
+    loadChat();
+  });
+  $('#ab-join-form')?.addEventListener('submit', onJoin);
+  $('#ab-servers')?.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-leave]');
+    if (!b || !confirm(t('Diesen Server verlassen?', 'Leave this server?'))) return;
+    try { await apiSend('POST', '/api/desktop/members/leave', { ownerId: Number(b.dataset.leave) }); loadServers(); } catch (err) { setMsg($('#ab-join-msg'), err.message, 'err'); }
+  });
   $('#ab-rwho')?.addEventListener('change', (e) => saveRemotePref({ remoteWho: e.target.value }));
   $('#ab-rask')?.addEventListener('change', (e) => saveRemotePref({ remoteAsk: e.target.checked }));
   $('#apexbot')?.addEventListener('click', (e) => {
@@ -71,7 +117,7 @@ export function initApexBot({ post, toast }) {
   });
 }
 
-const TAB_TARGETS = { info: 'ab-howto', download: 'ab-download', pair: 'ab-pair', chat: 'ab-chat', remote: 'ab-remote' };
+const TAB_TARGETS = { info: 'ab-howto', download: 'ab-download', pair: 'ab-pair', chat: 'ab-chat', remote: 'ab-remote', join: 'ab-join' };
 
 function openTab(name, { scroll = true } = {}) {
   $$('.ab-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.ab === name)));
@@ -88,6 +134,7 @@ function openTab(name, { scroll = true } = {}) {
 
 async function refreshAll() {
   await Promise.all([loadDownloads(), loadPcs(), loadBots()]);
+  await loadThreads();
   await loadChat();
   startPoll();
 }
@@ -129,8 +176,24 @@ async function loadBots() {
   paintBots();
 }
 
+async function loadThreads() {
+  const sel = $('#ab-thread');
+  try { threads = (await apiGet(`/api/desktop/bots/${botId}/threads`)).threads || []; } catch { threads = [{ id: 0, main: true, title: '' }]; }
+  if (!threads.some((x) => x.id === threadId)) threadId = 0;
+  if (sel) {
+    sel.innerHTML = threads.map((x) => `<option value="${x.id}"></option>`).join('') + '<option value="new"></option>';
+    [...sel.options].forEach((o, i) => { o.textContent = i < threads.length ? (threads[i].main ? t('Haupt-Chat', 'Main chat') : threads[i].title) : t('＋ Neuer Thread', '＋ New thread'); });
+    sel.value = String(threadId);
+  }
+  const h = $('#ab-hthread');
+  const cur = threads.find((x) => x.id === threadId);
+  if (h) h.textContent = !cur || cur.main ? t('Haupt-Chat', 'Main chat') : cur.title;
+}
+
 function selectBot(id) {
+  if (id !== botId) threadId = 0;
   botId = id;
+  loadThreads();
   openSteps = new Set(); attached = []; paintAttach();
   $('#ab-chat-box')?.classList.add('in-chat');
   if (matchMedia('(max-width: 640px)').matches && !$('#ab-chat')?.hidden) document.body.classList.add('ab-chat-full');
@@ -285,18 +348,6 @@ async function loadPcs() {
   }
 }
 
-function fillRemoteSelect(devices) {
-  const sel = $('#ab-rdev');
-  if (!sel) return;
-  const keep = sel.value;
-  sel.innerHTML = devices.map((d) => `<option value="${d.id}"></option>`).join('');
-  [...sel.options].forEach((o, i) => { o.textContent = devices[i].name; });
-  if (keep && devices.some((d) => String(d.id) === keep)) sel.value = keep;
-  const d = devices.find((x) => String(x.id) === sel.value) || devices[0];
-  const st = $('#ab-rstate');
-  if (st) { st.hidden = !d; st.classList.toggle('on', !!d?.online); st.textContent = d ? (d.online ? t('PC online', 'PC online') : t('PC offline', 'PC offline')) : ''; }
-}
-
 let remoteTimer = null;
 let remotePrefsLoaded = false;
 function startRemote() {
@@ -305,9 +356,12 @@ function startRemote() {
   const off = $('#ab-roff');
   if (!img) return;
   if (!remotePrefsLoaded) loadRemotePrefs();
+  loadTargets();
   const tick = async () => {
     const card = $('#ab-remote');
     if ($('#apexbot')?.hidden || !card) { clearInterval(remoteTimer); return; }
+    if (remoteActive()) return; // während der Steuerung zeigt die Sitzung das Bild
+    if (Date.now() % 15000 < 1500) loadTargets();
     const r = card.getBoundingClientRect();
     if (r.bottom < 0 || r.top > innerHeight) return; // nur laden, wenn sichtbar
     const id = $('#ab-rdev')?.value;
@@ -351,7 +405,6 @@ async function saveRemotePref(patch) {
 }
 
 function fillDeviceSelect(devices) {
-  fillRemoteSelect(devices);
   const sel = $('#ab-device');
   if (!sel) return;
   const keep = sel.value;
@@ -459,8 +512,8 @@ async function loadChat() {
       online.classList.toggle('on', !!dev.online);
       online.textContent = dev.online ? t('PC online', 'PC online') : t('PC offline', 'PC offline');
     }
-    const state = await apiGet(`/api/desktop/state?deviceId=${id}&botId=${botId}`);
-    if (Number(state.botId ?? 0) !== botId) return;
+    const state = await apiGet(`/api/desktop/state?deviceId=${id}&botId=${botId}&threadId=${threadId}`);
+    if (Number(state.botId ?? 0) !== botId || Number(state.threadId ?? 0) !== threadId) return;
     const before = working.join();
     working = state.working || [];
     if (before !== working.join()) paintBots();
@@ -670,7 +723,7 @@ async function onChat(e) {
   const text = (attached.length ? attached.map((a) => t(`[Angehängt: ${a}]`, `[Attached: ${a}]`)).join(' ') + (raw ? '\n' : '') : '') + raw;
   const deviceId = Number($('#ab-device').value);
   try {
-    await postFn('/api/desktop/messages', { deviceId, text, botId });
+    await postFn('/api/desktop/messages', { deviceId, text, botId, threadId });
     $('#ab-text').value = ''; $('#ab-text').style.height = ''; attached = []; paintAttach();
     if (!working.includes(botId)) { working = [...working, botId]; paintBots(); }
     lastLogSig = '';
@@ -737,5 +790,5 @@ function stopPreview(hide) {
 }
 
 document.addEventListener('vais:view', (e) => {
-  if (e.detail !== 'apexbot') { clearInterval(remoteTimer); stopPoll(); stopScan(); document.body.classList.remove('ab-chat-full'); }
+  if (e.detail !== 'apexbot') { clearInterval(remoteTimer); endRemote(); stopPoll(); stopScan(); document.body.classList.remove('ab-chat-full'); }
 });
