@@ -3,6 +3,15 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 31, date: '2026-12-07',
+    items: [
+      ['🖱️', t('Fernsteuerung im Browser', 'Remote control in the browser'), t('Steuere deinen PC von der Website aus mit Maus, Touch, Tastatur und Zwischenablage. Standardmäßig aus, jede Sitzung wird am PC bestätigt, der Bildschirmrand leuchtet und die Insel zeigt „Beenden“. Not-Aus: Strg+Umschalt+Esc.', 'Control your PC from the website with mouse, touch, keyboard and clipboard. Off by default, every session is confirmed on the PC, the screen edge glows and the island shows “End”. Emergency stop: Ctrl+Shift+Esc.')],
+      ['🧵', t('Mehrere Threads pro Bot', 'Several threads per bot'), t('Neben dem Hauptchat kannst du neue Threads anlegen – in der App, im Schnellchat und auf der Website. Bots arbeiten parallel, Klicks am PC immer nur von einer Aufgabe.', 'Besides the main chat you can start new threads – in the app, the quick chat and on the website. Bots work in parallel; clicks on the PC only ever come from one task.')],
+      ['👥', t('Mitglieder einladen', 'Invite members'), t('Lade bis zu zwei Personen per Link oder Code ein und gib ihnen eine Rolle.', 'Invite up to two people by link or code and give them a role.')],
+      ['🧠', t('Bots lernen dazu', 'Bots learn'), t('Wiederkehrende Abläufe werden als Fähigkeit gespeichert, Routinen folgen deiner Zeitzone und die Nutzung zeigt, welche Fähigkeiten genutzt werden.', 'Recurring workflows are saved as skills, routines follow your time zone, and usage shows which skills are used.')],
+    ],
+  },
+  {
     id: 30, date: '2026-12-07',
     items: [
       ['🎉', t('ApeX Bot ist kostenlos', 'ApeX Bot is free'), t('Alle Funktionen der Desktop-App sind ab sofort frei – ohne Abo.', 'All desktop app features are now free – no subscription.')],

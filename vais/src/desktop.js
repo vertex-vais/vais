@@ -87,6 +87,17 @@ await run(`CREATE TABLE IF NOT EXISTS desktop_approvals (
 
 for (const tbl of ['desktop_messages', 'desktop_queue']) {
   try { await run(`ALTER TABLE ${tbl} ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 0`); } catch { /* gibt es schon */ }
+  try { await run(`ALTER TABLE ${tbl} ADD COLUMN thread_id INTEGER NOT NULL DEFAULT 0`); } catch { /* gibt es schon */ }
+}
+try { await run('ALTER TABLE desktop_devices ADD COLUMN tz TEXT'); } catch { /* gibt es schon */ }
+// Threads: 0 = Hauptchat eines Bots, weitere Threads pro Bot
+await run(`CREATE TABLE IF NOT EXISTS apex_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, bot_id INTEGER NOT NULL, title TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
+export async function threadFor(userId, botId, raw) {
+  const id = Number(raw) || 0;
+  if (!id) return 0;
+  const r = await get('SELECT id FROM apex_threads WHERE id = ? AND user_id = ? AND bot_id = ?', id, userId, Number(botId) || 0);
+  if (!r) throw new HttpError(404, t('Thread nicht gefunden.', 'Thread not found.'));
+  return id;
 }
 // Eigene Bots pro Konto (ApeX = Haupt-Bot mit id 0, nicht löschbar, nicht gespeichert)
 await run(`CREATE TABLE IF NOT EXISTS apex_bots (
@@ -225,7 +236,7 @@ export const FALLBACK_VERSION = FALLBACK_RELEASE.replace('desktop-v', '');
 const assetUrl = (name) => `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/${name}`;
 const fb = (name) => ({ ok: true, url: assetUrl(name), name, version: FALLBACK_RELEASE });
 // Windows ist vorne: 0.4.0 erscheint zuerst nur für Windows, Linux bleibt bis dahin auf FALLBACK_RELEASE.
-export const FALLBACK_WIN_RELEASE = 'desktop-v0.4.0';
+export const FALLBACK_WIN_RELEASE = 'desktop-v0.4.1';
 const WIN_VERSION = FALLBACK_WIN_RELEASE.replace('desktop-v', '');
 const FALLBACK_DOWNLOADS = {
   windows: { ok: true, url: `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_WIN_RELEASE}/ApeX-Setup-${WIN_VERSION}.exe`, name: `ApeX-Setup-${WIN_VERSION}.exe`, version: FALLBACK_WIN_RELEASE },
@@ -552,9 +563,10 @@ desktop.get('/state', botAccess, wrap(async (req, res) => {
   const d = await ownDevice(req.user, req.query.deviceId, req.device);
   const after = Number(req.query.after) || 0;
   const botId = Number(req.query.botId) || 0;
+  const threadId = await threadFor(req.user.id, botId, req.query.threadId);
   const messages = (await all(
-    'SELECT id, role, text, kind, meta, created_at FROM desktop_messages WHERE device_id = ? AND user_id = ? AND bot_id = ? AND id > ? ORDER BY id DESC LIMIT 80',
-    d.id, req.user.id, botId, after,
+    'SELECT id, role, text, kind, meta, created_at FROM desktop_messages WHERE device_id = ? AND user_id = ? AND bot_id = ? AND thread_id = ? AND id > ? ORDER BY id DESC LIMIT 80',
+    d.id, req.user.id, botId, threadId, after,
   )).reverse().map((m) => ({
     id: Number(m.id), role: m.role, text: m.text, kind: m.kind, meta: m.meta ? JSON.parse(m.meta) : null, created: Number(m.created_at),
   }));
@@ -568,6 +580,7 @@ desktop.get('/state', botAccess, wrap(async (req, res) => {
   res.json({
     device: publicDevice(d),
     botId,
+    threadId,
     working: busy.map((r) => Number(r.bot_id)),
     messages,
     queue,
@@ -633,7 +646,8 @@ desktop.post('/messages', botAccess, wrap(async (req, res) => {
   if (!deviceOnline(d.id)) throw new HttpError(409, t('Der PC ist gerade nicht verbunden. Öffne ApeX auf dem Computer und prüfe, dass er online ist.', 'The PC is not connected right now. Open ApeX on the computer and check that it is online.'));
   const { enqueueBotMessage } = await import('./desktopBot.js');
   const bot = await botFor(req.user.id, req.body?.botId);
-  const out = await enqueueBotMessage({ user: req.user, device: d, text, bot });
+  const threadId = await threadFor(req.user.id, Number(bot?.id) || 0, req.body?.threadId);
+  const out = await enqueueBotMessage({ user: req.user, device: d, text, bot, threadId });
   res.json(out);
 }));
 
@@ -643,6 +657,12 @@ const { registerDesktopMore } = await import('./desktopMore.js');
 registerDesktopMore(desktop, { botAccess, limit });
 const { registerDesktopServer } = await import('./desktopServer.js');
 registerDesktopServer(desktop, { botAccess, limit });
+const { registerDesktopMembers } = await import('./desktopMembers.js');
+registerDesktopMembers(desktop, { botAccess, limit });
+const { registerDesktopLearn } = await import('./desktopLearn.js');
+registerDesktopLearn(desktop, { botAccess });
+const { registerDesktopRemote, onRemoteMessage, endRemoteForDevice } = await import('./desktopRemote.js');
+registerDesktopRemote(desktop, { botAccess, limit, sendToDevice, deviceOnline });
 
 desktop.use(errorHandler);
 
@@ -679,9 +699,10 @@ export function attachDesktopWs(server) {
           device = d;
           const permission = ['workspace', 'ask', 'full'].includes(msg.permission) ? msg.permission : (d.permission || 'ask');
           const previewOn = !!msg.previewEnabled;
+          const tz = /^[A-Za-z_]+(\/[A-Za-z0-9_+\-]+){0,2}$/.test(String(msg.tz ?? '')) ? String(msg.tz).slice(0, 60) : null;
           run(
-            'UPDATE desktop_devices SET last_seen = ?, permission = ?, preview_enabled = ?, platform = ?, app_version = ? WHERE id = ?',
-            Date.now(), permission, previewOn ? 1 : 0, String(msg.platform ?? '').slice(0, 20), String(msg.version ?? '').slice(0, 20), d.id,
+            'UPDATE desktop_devices SET last_seen = ?, permission = ?, preview_enabled = ?, platform = ?, app_version = ?, tz = COALESCE(?, tz) WHERE id = ?',
+            Date.now(), permission, previewOn ? 1 : 0, String(msg.platform ?? '').slice(0, 20), String(msg.version ?? '').slice(0, 20), tz, d.id,
           ).catch(() => {});
           d.permission = permission;
           d.preview_enabled = previewOn ? 1 : 0;
@@ -692,7 +713,7 @@ export function attachDesktopWs(server) {
       }
       onDeviceMessage(device, ws, msg);
     });
-    ws.on('close', () => clearTimeout(timer));
+    ws.on('close', () => { clearTimeout(timer); if (device && !deviceOnline(device.id)) endRemoteForDevice(device.id); });
     ws.on('error', () => {});
   });
   return wss;
@@ -700,6 +721,7 @@ export function attachDesktopWs(server) {
 
 function onDeviceMessage(device, ws, msg) {
   if (msg.type === 'pong') return;
+  if (msg.type.startsWith('remote.')) { onRemoteMessage(device, msg); return; }
   if (msg.type === 'preview.state') {
     const on = !!msg.enabled;
     run('UPDATE desktop_devices SET preview_enabled = ? WHERE id = ?', on ? 1 : 0, device.id).catch(() => {});

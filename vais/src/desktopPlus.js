@@ -48,17 +48,26 @@ await run(`CREATE TABLE IF NOT EXISTS desktop_claims (
 
 // ── Zeitplan (deutsche Zeit) ──────────────────────────────────────
 const TZ = 'Europe/Berlin';
-function berlinParts(ms) {
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' });
+const validTz = (tz) => { try { new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return true; } catch { return false; } };
+// Zeitzone eines Kontos für Routinen: Servereinstellung, bei „auto“ die gemeldete Zeitzone des PCs, sonst Berlin.
+export async function userTz(userId) {
+  const { serverPrefs } = await import('./desktopServer.js');
+  const tz = (await serverPrefs(userId).catch(() => ({}))).timezone;
+  if (tz && tz !== 'auto' && validTz(tz)) return tz;
+  const d = await get("SELECT tz FROM desktop_devices WHERE user_id = ? AND revoked_at IS NULL AND tz IS NOT NULL AND tz != '' ORDER BY last_seen DESC", userId).catch(() => null);
+  return d?.tz && validTz(d.tz) ? d.tz : TZ;
+}
+function berlinParts(ms, tz = TZ) {
+  const f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' });
   const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday);
   return { y: +p.year, m: +p.month, d: +p.day, h: +p.hour, min: +p.minute, wd };
 }
 // Wandelt Datum + Uhrzeit in Berlin in einen Zeitstempel um (Sommer-/Winterzeit eingerechnet)
-export function berlinToMs(y, m, d, h, min) {
+export function berlinToMs(y, m, d, h, min, tz = TZ) {
   let guess = Date.UTC(y, m - 1, d, h, min);
   for (let i = 0; i < 3; i++) {
-    const p = berlinParts(guess);
+    const p = berlinParts(guess, tz);
     const diff = Date.UTC(p.y, p.m - 1, p.d, p.h, p.min) - Date.UTC(y, m - 1, d, h, min);
     if (!diff) break;
     guess -= diff;
@@ -66,22 +75,22 @@ export function berlinToMs(y, m, d, h, min) {
   return guess;
 }
 export const cleanTime = (v) => (/^([01]?\d|2[0-3]):[0-5]\d$/.test(String(v ?? '').trim()) ? String(v).trim().padStart(5, '0') : null);
-export function nextRun(r, now = Date.now()) {
+export function nextRun(r, now = Date.now(), tz = TZ) {
   const time = cleanTime(r.time);
   if (!time) return null;
   const [h, min] = time.split(':').map(Number);
   if (r.repeat === 'once') {
     const m = String(r.date ?? '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (!m) return null;
-    const at = berlinToMs(+m[1], +m[2], +m[3], h, min);
+    const at = berlinToMs(+m[1], +m[2], +m[3], h, min, tz);
     return at > now ? at : null;
   }
-  const today = berlinParts(now);
+  const today = berlinParts(now, tz);
   for (let add = 0; add < 8; add++) {
     const base = new Date(Date.UTC(today.y, today.m - 1, today.d + add, 12));
-    const at = berlinToMs(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate(), h, min);
+    const at = berlinToMs(base.getUTCFullYear(), base.getUTCMonth() + 1, base.getUTCDate(), h, min, tz);
     if (at <= now) continue;
-    if (r.repeat === 'weekly' && berlinParts(at).wd !== Number(r.weekday)) continue;
+    if (r.repeat === 'weekly' && berlinParts(at, tz).wd !== Number(r.weekday)) continue;
     return at;
   }
   return null;
@@ -114,7 +123,7 @@ export async function createRoutine(userId, input = {}) {
   const n = Number((await get('SELECT COUNT(*) n FROM apex_routines WHERE user_id = ?', userId))?.n ?? 0);
   if (n >= 50) throw new HttpError(400, t('Höchstens 50 Routinen.', 'At most 50 routines.'));
   const draft = { repeat, time, date, weekday };
-  const next = nextRun(draft);
+  const next = nextRun(draft, Date.now(), await userTz(userId));
   if (!next) throw new HttpError(400, t('Dieser Zeitpunkt liegt in der Vergangenheit.', 'That time is in the past.'));
   await run('INSERT INTO apex_routines (user_id, bot_id, device_id, name, prompt, repeat, time, weekday, date, enabled, next_run, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
     userId, Number(input.botId) || 0, Number(input.deviceId) || null, name, prompt, repeat, time, weekday, date, next, Date.now());
@@ -131,7 +140,7 @@ export async function tickRoutines(now = Date.now(), { deviceOnline, enqueue } =
   try {
     const due = await all('SELECT * FROM apex_routines WHERE enabled = 1 AND next_run IS NOT NULL AND next_run <= ? ORDER BY next_run LIMIT 20', now);
     for (const r of due) {
-      const next = r.repeat === 'once' ? null : nextRun(r, now + 60_000);
+      const next = r.repeat === 'once' ? null : nextRun(r, now + 60_000, await userTz(r.user_id));
       await run('UPDATE apex_routines SET last_run = ?, next_run = ?, enabled = ? WHERE id = ?', now, next, next ? 1 : 0, r.id);
       const devices = await all("SELECT d.*, u.email FROM desktop_devices d JOIN users u ON u.id = d.user_id WHERE d.user_id = ? AND d.revoked_at IS NULL ORDER BY (d.id = ?) DESC, d.last_seen DESC", r.user_id, Number(r.device_id) || 0);
       const device = devices.find((d) => deviceOnline(d.id)) ?? devices[0];
@@ -252,7 +261,7 @@ export function registerDesktopPlus(desktop, h) {
     const row = await get('SELECT * FROM apex_routines WHERE id = ? AND user_id = ?', Number(req.params.id), req.user.id);
     if (!row) throw new HttpError(404, t('Routine nicht gefunden.', 'Routine not found.'));
     const enabled = req.body?.enabled === undefined ? !!Number(row.enabled) : !!req.body.enabled;
-    const next = enabled ? nextRun(row) : null;
+    const next = enabled ? nextRun(row, Date.now(), await userTz(req.user.id)) : null;
     await run('UPDATE apex_routines SET enabled = ?, next_run = ? WHERE id = ?', enabled && next ? 1 : 0, next, row.id);
     res.json({ routine: publicRoutine(await get('SELECT * FROM apex_routines WHERE id = ?', row.id)) });
   }));

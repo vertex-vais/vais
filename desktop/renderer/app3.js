@@ -1,6 +1,6 @@
 // ApeX Bot 0.4 – weitere Seiten: Nutzung, Persönlichkeit, Standardwerte, Gedächtnis, Websites, Berechtigungen,
 // Protokoll, Speicher, Fernsteuerung, Importieren, Übertragung. Nutzt die Bausteine aus app.js (row, sec, sel, sw …).
-/* global $, esc, T, api, toast, PANES, AFTER, SEARCH_WORDS, sec, row, sel, sw, ICONS, bots, lang, face, COLORS, modelCatalog, loadCredits, cleanErr, full, renderFull, loadBots, botById */
+/* global $, esc, T, api, toast, PANES, AFTER, SEARCH_WORDS, sec, row, sel, sw, ICONS, bots, lang, face, COLORS, modelCatalog, loadCredits, cleanErr, full, renderFull, loadBots, botById, app */
 /* global renderUsage: writable */
 'use strict';
 (() => {
@@ -11,12 +11,13 @@
     ['uCacheIn', 'Eingabe aus dem Cache', 'Input from cache'], ['uNoCacheIn', 'Eingabe ohne Cache', 'Input without cache'], ['uCacheWrite', 'Cache-Erstellung', 'Cache creation'], ['uOut', 'Ausgabe', 'Output'],
     ['uUserMsgs', 'Nutzernachrichten', 'User messages'], ['uAsstMsgs', 'Abgeschlossene Assistentennachrichten', 'Completed assistant messages'], ['uBreakdown', 'Aufschlüsselung', 'Breakdown'],
     ['uModel', 'Modell', 'Model'], ['uBot', 'Bot', 'Bot'], ['uDay', 'Tag', 'Day'], ['uSkill', 'Fähigkeit', 'Skill'], ['uShareCol', 'Anteil', 'Share'], ['uSince', (d, t) => `Erfasst seit ${d} · Aktualisiert ${t}`, (d, t) => `Tracked since ${d} · Updated ${t}`],
-    ['uNone', 'Noch keine Nutzung in diesem Zeitraum.', 'No usage in this period yet.'], ['uNoSkills', 'Fähigkeiten werden noch nicht einzeln erfasst.', 'Skills are not tracked separately yet.'], ['ownKey', 'Eigener Schlüssel', 'Own key'],
+    ['uNone', 'Noch keine Nutzung in diesem Zeitraum.', 'No usage in this period yet.'], ['uNoSkills', 'In diesem Zeitraum wurden noch keine Fähigkeiten genutzt.', 'No skills used in this period yet.'], ['uUses', 'Nutzungen', 'Uses'], ['uEst', 'Kosten eigener Schlüssel sind Schätzungen nach Listenpreisen. ApeX selbst ist kostenlos.', 'Own-key costs are estimates from list prices. ApeX itself is free.'],
+    ['cap_chat', 'Chat', 'Chat'], ['cap_screen', 'Bildschirm ansehen', 'Viewing the screen'], ['cap_pc', 'PC steuern', 'Controlling the PC'], ['cap_sites', 'Websites', 'Websites'], ['cap_images', 'Bilder', 'Images'], ['cap_videos', 'Videos', 'Videos'], ['cap_memory', 'Gedächtnis', 'Memory'], ['cap_tables', 'Tabellen', 'Tables'], ['cap_apps', 'Apps', 'Apps'], ['cap_routines', 'Routinen', 'Routines'], ['cap_other', 'Sonstiges', 'Other'], ['ownKey', 'Eigener Schlüssel', 'Own key'],
     ['replyStyle', 'Antwortstil', 'Reply style'], ['replyStyleSub', 'Natürlich: kurze Zwischenstände, während der Bot arbeitet. Klassisch: eine Antwort, wenn er fertig ist.', 'Natural: short updates while the bot works. Classic: one answer when it is done.'],
     ['natural', 'Natürlich', 'Natural'], ['classic', 'Klassisch', 'Classic'], ['personaText', 'Grundhaltung aller Bots', 'Base personality of all bots'],
     ['threadsTz', 'Threads und Zeitzone', 'Threads and time zone'], ['tz', 'Zeitzone', 'Time zone'], ['tzSub', 'Für Routinen und Zeitangaben der Bots.', 'For routines and times the bots use.'], ['auto', 'Automatisch', 'Automatic'],
     ['threadsMax', 'Threads gleichzeitig', 'Threads at once'], ['threadsMaxSub', 'Wie viele Aufgaben dieser Server parallel bearbeitet.', 'How many tasks this server works on in parallel.'],
-    ['threadsPerBot', 'Parallele Threads pro Bot', 'Parallel threads per bot'], ['standardN', (n) => `Standard (${n})`, (n) => `Default (${n})`],
+    ['threadsPerBot', 'Parallele Threads pro Bot', 'Parallel threads per bot'], ['threadsPerBotSub', 'Aufgaben im selben Thread laufen nacheinander; Klicks am PC immer nur von einer Aufgabe zur Zeit.', 'Tasks in the same thread run one after another; clicks on the PC only ever come from one task at a time.'], ['standardN', (n) => `Standard (${n})`, (n) => `Default (${n})`],
     ['botsMax', 'Bots auf diesem Server', 'Bots on this server'], ['botsNow', (n) => `Dieser Server hat jetzt ${n} Bots.`, (n) => `This server has ${n} bots now.`],
     ['creditsMay', 'Bots dürfen Credits verwenden', 'Bots may use credits'], ['creditsMaySub', 'Für Bilder und Videos. Chatten kostet nie Credits.', 'For images and videos. Chatting never costs credits.'],
     ['askAbove', 'Fragen bei mehr als', 'Ask above'], ['askAboveSub', 'Credits pro Erstellung – darüber fragt der Bot immer.', 'credits per generation – above this the bot always asks.'],
@@ -26,7 +27,7 @@
     ['memories', 'Erinnerungen', 'Memories'], ['memPerBot', 'Erinnerungen pro Bot', 'Memories per bot'], ['memPerBotSub', 'Ältere bleiben, neue kommen nicht mehr dazu, wenn das Limit erreicht ist.', 'When the limit is reached, no new ones are added.'],
     ['memCheck', 'Erinnerungsprüfung', 'Memory check'], ['memCheckSub', 'Der Bot liest den Verlauf im Hintergrund und merkt sich wichtige Fakten.', 'The bot reads the history in the background and keeps important facts.'], ['everyN', (n) => `Alle ${n} Runden`, (n) => `Every ${n} turns`],
     ['learning', 'Lernen', 'Learning'], ['learnSkills', 'Fähigkeiten lernen', 'Learn skills'], ['learnSkillsSub', 'Wiederkehrende Abläufe als Fähigkeit speichern.', 'Save recurring workflows as a skill.'], ['ask', 'Fragen', 'Ask'],
-    ['learnBrowse', 'Aus meinem Browsen lernen', 'Learn from my browsing'], ['learnBrowseSub', 'Wenn du den Browser eines Bots bedienst, merkt er sich den Aufbau der Seiten. Getippter Text wird nie gespeichert.', 'When you drive a bot’s browser it remembers how sites are built. Typed text is never stored.'],
+    ['learnBrowse', 'Aus meinem Browsen lernen', 'Learn from my browsing'], ['learnBrowseSub', 'Wenn du deinen PC vom Browser aus fernsteuerst, merkt sich ApeX, welche Seiten und Apps du nutzt (nur die Namen). Getippter Text und Bildschirminhalte werden nie gespeichert.', 'When you control your PC from the browser, ApeX remembers which sites and apps you use (names only). Typed text and screen content are never stored.'],
     ['savedMemories', 'Gespeicherte Erinnerungen', 'Saved memories'],
     ['pubSites', 'Veröffentlichte Websites', 'Published websites'], ['nOfSites', (n, m) => `${n} von ${m} Website`, (n, m) => `${n} of ${m} website`],
     ['sitesSub', 'Websites laufen 30 Tage nach dem Veröffentlichen ab. Bitte einen Bot, eine Seite zu veröffentlichen oder zu aktualisieren.', 'Websites expire 30 days after publishing. Ask a bot to publish or update a page.'],
@@ -39,10 +40,18 @@
     ['stWork', 'Arbeitsbereiche', 'Workspaces'], ['stChats', 'Chatverlauf', 'Chat history'], ['stRuntimes', 'Anbieter-Laufzeiten', 'Provider runtimes'], ['stApp', 'App-Daten', 'App data'],
     ['nFilesChats', (f, c) => `${f} Dateien · ${c} Chats`, (f, c) => `${f} files · ${c} chats`], ['biggestChats', 'Größte Chats', 'Largest chats'], ['nMsgs', (n) => `${n} Nachrichten`, (n) => `${n} messages`],
     ['freeUp', 'Speicher freigeben', 'Free up space'], ['logsRow', 'Protokolle', 'Logs'], ['logsSub', 'Diagnoseprotokolle und Absturzberichte dieser App.', 'Diagnostic logs and crash reports of this app.'], ['clear', 'Leeren', 'Clear'], ['confirmClearLogs', 'Protokolle dieser App löschen?', 'Delete this app’s logs?'],
-    ['remoteHost', 'ApeX Remote-Host', 'ApeX remote host'], ['hostSoon', 'Remote-Sitzungen kommen bald', 'Remote sessions coming soon'], ['unattended', (n) => `Unbeaufsichtigt: nicht verfügbar · Aktive Sitzungen: ${n}/4`, (n) => `Unattended: not available · Active sessions: ${n}/4`],
+    ['remoteHost', 'ApeX Remote-Host', 'ApeX remote host'], ['hostSoon', 'Remote-Sitzungen kommen bald', 'Remote sessions coming soon'], ['unattended', (n) => `Unbeaufsichtigt: nicht verfügbar · Aktive Sitzungen: ${n}/1`, (n) => `Unattended: not available · Active sessions: ${n}/1`],
+    ['mainChat', 'Hauptchat', 'Main chat'], ['newThread', 'Neuer Thread', 'New thread'], ['renameThread', 'Thread umbenennen', 'Rename thread'], ['deleteThread', 'Thread löschen', 'Delete thread'], ['confirmDeleteThread', 'Diesen Thread mit allen Nachrichten löschen?', 'Delete this thread with all messages?'],
+    ['nOfMembers', (n, m) => `${n} von ${m} Mitgliedern`, (n, m) => `${n} of ${m} members`], ['invite', 'Einladen', 'Invite'], ['membersFull', 'Alle Plätze belegt', 'All seats taken'], ['memberDefault', 'Mitglied (nur Chat)', 'Member (chat only)'],
+    ['since', 'Seit', 'Since'], ['remove', 'Entfernen', 'Remove'], ['openInvites', 'Offene Einladungen', 'Open invites'], ['copyLink', 'Link kopieren', 'Copy link'], ['days7', '7 Tage gültig', 'Valid 7 days'], ['days1', '1 Tag gültig', 'Valid 1 day'],
+    ['createInvite', 'Einladung erstellen', 'Create invite'], ['inviteCopied', (c) => `Einladungslink kopiert (Code ${c})`, (c) => `Invite link copied (code ${c})`], ['confirmRemoveMember', 'Dieses Mitglied entfernen?', 'Remove this member?'],
+    ['membersHow', 'Mitglieder öffnen den Link oder geben den Code auf der Website unter ApeX Bot → Mitglied werden ein. Was sie dürfen, bestimmt die Rolle (Berechtigungen). Jeder Code gilt einmal.', 'Members open the link or enter the code on the website under ApeX Bot → Join. Their role (permissions) decides what they may do. Each code works once.'],
+    ['remoteAllow', 'Fernsteuerung vom Browser erlauben', 'Allow remote control from the browser'], ['remoteAllowSub', 'Aus = niemand kann diesen PC vom Browser aus steuern. Ansehen per Vorschau ist davon getrennt.', 'Off = nobody can control this PC from the browser. Viewing via preview is separate.'],
+    ['remoteActive', (b) => `Fernsteuerung aktiv · ${b}`, (b) => `Remote control active · ${b}`], ['remoteEnd', 'Beenden', 'End'], ['remoteOff', 'Aus', 'Off'], ['remoteReady', 'Bereit', 'Ready'],
+    ['remoteHow', 'So geht’s: Website → ApeX Bot → Fernsteuerung → PC wählen → „Steuern“. Am PC erscheint eine Rückfrage, der Bildschirmrand leuchtet und die Insel zeigt „Beenden“. Not-Aus: Strg+Umschalt+Esc.', 'How: website → ApeX Bot → Remote control → pick PC → “Control”. The PC asks first, the screen edge glows and the island shows “End”. Emergency stop: Ctrl+Shift+Esc.'],
     ['remoteNoPw', 'Es gibt kein separates Passwort. Wer zugreifen darf, bestimmst du hier – angemeldet mit seinem ApeX-Konto.', 'There is no separate password. You decide here who may connect – signed in with their ApeX account.'],
     ['remoteWho', 'Wer diesen Computer steuern darf', 'Who may control this computer'], ['onlyAdmins', 'Nur Admins', 'Admins only'], ['onlyMe', 'Nur ich', 'Only me'], ['nobody', 'Niemand', 'Nobody'],
-    ['remoteAsk', 'Auf diesem Computer fragen', 'Ask on this computer'], ['remoteAskSub', 'Jede Sitzung wartet, bis du sie hier erlaubst. Nach 30 Sekunden ohne Antwort wird abgelehnt.', 'Each session waits until you allow it here. Without an answer it is declined after 30 seconds.'],
+    ['remoteAsk', 'Auf diesem Computer fragen', 'Ask on this computer'], ['remoteAskSub', 'Jede Sitzung wartet, bis du sie hier erlaubst. Ohne Antwort wird nach gut einer Minute abgelehnt. Mitglieder werden immer gefragt.', 'Each session waits until you allow it here. Without an answer it is declined after about a minute. Members are always asked.'],
     ['whereBots', 'Wo sind deine Bots gerade?', 'Where are your bots right now?'], ['whereBotsSub', 'ApeX Bot kopiert sie auf diesen Computer. Du siehst jedes Element, bevor sich etwas ändert.', 'ApeX Bot copies them to this computer. You see every item before anything changes.'],
     ['otherApex', 'Anderer ApeX-Computer', 'Another ApeX computer'], ['useTransfer', 'Nutze die Übertragung', 'Use the transfer'], ['zipFile', 'ZIP-Datei', 'ZIP file'], ['zipSub', 'Eine ApeX-Exportdatei', 'An ApeX export file'],
     ['otherTools', 'Andere Bot-Apps', 'Other bot apps'], ['importPreview', 'Das wird übernommen', 'This will be imported'], ['importNow', 'Jetzt importieren', 'Import now'], ['imported', 'Import abgeschlossen.', 'Import finished.'],
@@ -90,7 +99,9 @@ renderUsage = function renderUsageFull() {
     : U.by === 'bot' ? (d?.byBot || []).map((r) => ({ name: botOf(r.key).name, face: botOf(r.key), ...r }))
       : U.by === 'day' ? (d?.byDay || []).slice().reverse().map((r) => ({ name: new Date(r.key).toLocaleDateString(lang, { day: 'numeric', month: 'short' }), ...r })) : [];
   const gTok = groups.reduce((n, g) => n + g.input + g.output, 0) || 1;
-  const table = U.by === 'skill' ? `<p class="muted">${esc(T('uNoSkills'))}</p>` : groups.length ? `<table class="u-table"><thead><tr><th>${esc(T({ model: 'uModel', bot: 'uBot', day: 'uDay' }[U.by]))}</th><th>${esc(T('uCost'))}</th><th>${esc(T('uShareCol'))}</th><th>${esc(T('uTokens'))}</th></tr></thead><tbody>${groups.map((g) => `<tr><td>${g.face ? face(g.face, 18) : ''}<span>${esc(g.name)}</span></td><td>${esc(money(g.cost))}</td><td>${esc(nf(((g.input + g.output) / gTok) * 100, 1))} %</td><td>${esc(nf(g.input + g.output))}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${esc(T('uNone'))}</p>`;
+  const caps = d?.byCap || []; const capTot = Math.max(1, caps.reduce((a, c) => a + c.n, 0));
+  const skillTable = caps.length ? `<table class="u-table"><thead><tr><th>${esc(T('uSkill'))}</th><th>${esc(T('uUses'))}</th><th>${esc(T('uShareCol'))}</th></tr></thead><tbody>${caps.map((c) => `<tr><td><span>${esc(T(`cap_${c.key}`))}</span></td><td>${esc(nf(c.n))}</td><td>${esc(nf((c.n / capTot) * 100, 1))} %</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${esc(T('uNoSkills'))}</p>`;
+  const table = U.by === 'skill' ? skillTable : groups.length ? `<table class="u-table"><thead><tr><th>${esc(T({ model: 'uModel', bot: 'uBot', day: 'uDay' }[U.by]))}</th><th>${esc(T('uCost'))}</th><th>${esc(T('uShareCol'))}</th><th>${esc(T('uTokens'))}</th></tr></thead><tbody>${groups.map((g) => `<tr><td>${g.face ? face(g.face, 18) : ''}<span>${esc(g.name)}</span></td><td>${esc(money(g.cost))}</td><td>${esc(nf(((g.input + g.output) / gTok) * 100, 1))} %</td><td>${esc(nf(g.input + g.output))}</td></tr>`).join('')}</tbody></table>` : `<p class="muted">${esc(T('uNone'))}</p>`;
   const since = d?.trackedSince ? new Date(d.trackedSince).toLocaleDateString(lang, { day: 'numeric', month: 'long', year: 'numeric' }) : '–';
   el.innerHTML = `<div class="u-head"><h1>${esc(T('usage'))}</h1><div class="u-tools">${ring(U.sys.cpu, 'CPU')}${ring(U.sys.ram, 'RAM')}
     ${sel('id="u-bot"', [['all', T('uAllBots')], ...bots.map((b) => [String(b.id), b.name])], U.bot)}
@@ -100,6 +111,7 @@ renderUsage = function renderUsageFull() {
     <div class="u-provs">${labelRows || `<p class="muted">${esc(T('uNone'))}</p>`}</div>${chart}
     <h3>${esc(T('uTotals'))}</h3><div class="u-grid">${cells}</div>
     <div class="u-bd-h"><h3>${esc(T('uBreakdown'))}</h3><div class="seg">${['model', 'bot', 'day', 'skill'].map((k) => `<button type="button" data-uby="${k}" class="${U.by === k ? 'on' : ''}">${esc(T({ model: 'uModel', bot: 'uBot', day: 'uDay', skill: 'uSkill' }[k]))}</button>`).join('')}</div></div>${table}
+    ${d?.ownKeys ? `<p class="muted small">${esc(T('uEst'))}</p>` : ''}
     <p class="muted small u-foot">${esc(T('uSince', since, d ? new Date(d.now).toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' }) : '–'))}</p>`;
   $('u-bot').onchange = (e) => { U.bot = e.target.value; loadUsageStats(); };
   $('u-metric').onchange = (e) => { U.metric = e.target.value; renderUsage(); };
@@ -145,7 +157,7 @@ AFTER.botdefaults2 = async (el) => {
   const zones = (Intl.supportedValuesOf ? Intl.supportedValuesOf('timeZone') : [tzName]).map((z) => [z, z]);
   el.innerHTML = sec(T('threadsTz'), row(T('tz'), T('tzSub'), spSel('timezone', [['auto', `${T('auto')} (${tzName})`], ...zones]))
       + row(T('threadsMax'), T('threadsMaxSub'), spSel('threadsMax', [['auto', T('auto')], ...[1, 2, 3, 4, 6, 8].map((n) => [String(n), String(n)])]))
-      + row(T('threadsPerBot'), '', spSel('threadsPerBot', [1, 2, 3, 4, 6, 8].map((n) => [String(n), n === 4 ? T('standardN', 4) : String(n)])))
+      + row(T('threadsPerBot'), T('threadsPerBotSub'), spSel('threadsPerBot', [1, 2, 3, 4, 6, 8].map((n) => [String(n), n === 4 ? T('standardN', 4) : String(n)])))
       + row(T('botsMax'), T('botsNow', SP._bots), spSel('botsMax', [5, 10, 20, 30].map((n) => [String(n), n === 30 ? T('standardN', 30) : String(n)]))))
     + sec('Credits', row(T('creditsMay'), T('creditsMaySub'), sw('id="bd-cmay"', !!c.botsMayUse))
       + row(T('askAbove'), T('askAboveSub'), `<input type="number" min="0" max="100000" class="num" data-sp="creditsAskAbove" value="${esc(SP.creditsAskAbove)}">`)
@@ -181,6 +193,35 @@ AFTER.sites = async (el) => {
   el.querySelectorAll('[data-site-del]').forEach((b) => { b.onclick = async () => { if (!confirm(T('confirmDelSite'))) return; await api('DELETE', `/api/desktop/sites/${b.dataset.siteDel}`); AFTER.sites(el); }; });
 };
 
+PANES.server.members = () => `<h1>${esc(T('sMembers'))}</h1><div data-after="members2"></div>`;
+AFTER.members2 = async (el) => {
+  const [r, roles] = await Promise.all([api('GET', '/api/desktop/members'), api('GET', '/api/desktop/roles')]);
+  const roleOpts = [['', T('memberDefault')], ...roles.roles.map((x) => [String(x.id), x.name])];
+  const origin = (app.server || '').replace(/\/$/, '');
+  el.innerHTML = `<div class="s-sec-h"><h3>${esc(T('nOfMembers', r.used, r.limit))}</h3>${r.used < r.limit ? `<button type="button" class="blue-btn" id="mem-inv">＋ ${esc(T('invite'))}</button>` : `<small class="muted">${esc(T('membersFull'))}</small>`}</div>
+    <div id="mem-new"></div>
+    <div class="s-card">${row(r.owner.email, T('owner'), `<span class="pill-st on">${esc(T('owner'))}</span>`)}${r.members.map((m) => row(m.email, `${T('since')} ${new Date(m.since).toLocaleDateString(lang)}`, `${sel(`data-mem-role="${m.id}"`, roleOpts, m.roleId == null ? '' : String(m.roleId))}<button type="button" class="icon-btn" data-mem-del="${m.id}" title="${esc(T('remove'))}">${ICONS.trash}</button>`)).join('')}</div>
+    ${r.invites.length ? sec(T('openInvites'), r.invites.map((i) => row(i.code, `${T('expires')} ${new Date(i.expires).toLocaleDateString(lang)} · ${esc(roleOpts.find((o) => o[0] === String(i.roleId ?? ''))?.[1] || '')}`, `<button type="button" class="btn ghost small" data-inv-copy="${esc(i.code)}">${esc(T('copyLink'))}</button><button type="button" class="icon-btn" data-inv-del="${i.id}">${ICONS.trash}</button>`)).join('')) : ''}
+    <p class="muted small">${esc(T('membersHow'))}</p>`;
+  const link = (code) => `${origin}/app#join=${code}`;
+  if ($('mem-inv')) $('mem-inv').onclick = () => {
+    $('mem-new').innerHTML = `<form class="s-card s-pad" id="inv-form"><div class="row">${sel('id="inv-role"', roleOpts, '')}${sel('id="inv-days"', [['7', T('days7')], ['1', T('days1')]], '7')}<button type="submit" class="btn small">${esc(T('createInvite'))}</button></div></form>`;
+    $('inv-form').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const x = await api('POST', '/api/desktop/members/invite', { roleId: $('inv-role').value ? Number($('inv-role').value) : null, days: Number($('inv-days').value) });
+        await window.apex.copy?.(link(x.code));
+        toast(T('inviteCopied', x.code));
+        AFTER.members2(el);
+      } catch (err) { toast(cleanErr(err)); }
+    };
+  };
+  el.querySelectorAll('[data-inv-copy]').forEach((b) => { b.onclick = async () => { await window.apex.copy?.(link(b.dataset.invCopy)); toast(T('inviteCopied', b.dataset.invCopy)); }; });
+  el.querySelectorAll('[data-inv-del]').forEach((b) => { b.onclick = async () => { await api('DELETE', `/api/desktop/members/invites/${b.dataset.invDel}`); AFTER.members2(el); }; });
+  el.querySelectorAll('[data-mem-role]').forEach((s2) => { s2.onchange = async () => { await api('PATCH', `/api/desktop/members/${s2.dataset.memRole}`, { roleId: s2.value ? Number(s2.value) : null }); toast(T('saved')); }; });
+  el.querySelectorAll('[data-mem-del]').forEach((b) => { b.onclick = async () => { if (!confirm(T('confirmRemoveMember'))) return; await api('DELETE', `/api/desktop/members/${b.dataset.memDel}`); AFTER.members2(el); }; });
+};
+
 PANES.server.perms = () => `<h1>${esc(T('sPerms'))}</h1><div data-after="roles"></div>`;
 AFTER.roles = async (el) => {
   const r = await api('GET', '/api/desktop/roles');
@@ -201,13 +242,15 @@ const AUDIT_TEXT = (s) => {
   if (kind === 'role') return `${T('fRoles')}: ${a === 'create' ? '+' : '−'} ${b || ''}`;
   if (kind === 'site') return `${T('fSites')}: ${a}`;
   if (kind === 'import' || kind === 'export') return `${T('fImport')}: ${kind}`;
+  if (kind === 'member') return `${T('sMembers')}: ${String(s).slice(7)}`;
+  if (kind === 'remote') return `${T('sRemote')}: ${String(s).slice(7)}`;
   return s;
 };
 PANES.server.audit = () => `<h1>${esc(T('sAudit'))}</h1><div data-after="audit2"></div>`;
 AFTER.audit2 = async (el, kind = '', q = '') => {
   const r = await api('GET', `/api/desktop/audit${kind ? `?kind=${kind}` : ''}`);
   const list = r.entries.map((e) => ({ ...e, label: AUDIT_TEXT(e.text) })).filter((e) => !q || e.label.toLowerCase().includes(q.toLowerCase()));
-  el.innerHTML = `<div class="s-sec-h"><h3>${esc(T('changes'))}</h3><div class="row">${sel('id="au-kind"', [['', T('allChanges')], ['settings', T('fSettings')], ['role', T('fRoles')], ['site', T('fSites')], ['import', T('fImport')]], kind)}<label class="search"><input id="au-q" placeholder="${esc(T('kSearch'))}" value="${esc(q)}"></label></div></div>`
+  el.innerHTML = `<div class="s-sec-h"><h3>${esc(T('changes'))}</h3><div class="row">${sel('id="au-kind"', [['', T('allChanges')], ['settings', T('fSettings')], ['role', T('fRoles')], ['site', T('fSites')], ['import', T('fImport')], ['member', T('sMembers')], ['remote', T('sRemote')]], kind)}<label class="search"><input id="au-q" placeholder="${esc(T('kSearch'))}" value="${esc(q)}"></label></div></div>`
     + (list.length ? `<div class="s-card">${list.map((e) => row(e.label, new Date(e.at).toLocaleString(lang), '')).join('')}</div>` : `<div class="empty-state"><p>${esc(T('noChanges'))}</p></div>`);
   $('au-kind').onchange = (e) => AFTER.audit2(el, e.target.value, $('au-q').value);
   $('au-q').onchange = (e) => AFTER.audit2(el, $('au-kind').value, e.target.value);
@@ -233,11 +276,15 @@ AFTER.storage2 = async (el) => {
 PANES.server.remote = () => `<h1>${esc(T('sRemote'))}</h1><div data-after="remote2"></div>`;
 AFTER.remote2 = async (el) => {
   await loadSP();
-  el.innerHTML = `<div class="s-card s-pad rh-card"><div class="row"><b>${esc(T('remoteHost'))}</b><span class="pill-st">${esc(T('hostSoon'))}</span></div><small class="muted">${esc(T('unattended', 0))}</small><p class="muted small">${esc(T('remoteNoPw'))}</p></div>`
+  const on = !!app.remoteAllowed; const act = app.remote;
+  el.innerHTML = `<div class="s-card s-pad rh-card"><div class="row"><b>${esc(T('remoteHost'))}</b><span class="pill-st ${act ? 'live' : ''}">${esc(act ? T('remoteActive', act.by) : on ? T('remoteReady') : T('remoteOff'))}</span>${act ? `<button type="button" class="btn small danger" id="rh-end">${esc(T('remoteEnd'))}</button>` : ''}</div><small class="muted">${esc(T('unattended', act ? 1 : 0))}</small><p class="muted small">${esc(T('remoteNoPw'))}</p><p class="muted small">${esc(T('remoteHow'))}</p></div>`
+    + sec('', row(T('remoteAllow'), T('remoteAllowSub'), `<label class="switch"><input type="checkbox" id="rh-allow" ${on ? 'checked' : ''}><i></i></label>`))
     + sec('', row(T('remoteWho'), '', spSel('remoteWho', [['all', T('allMembers')], ['admins', T('onlyAdmins')], ['me', T('onlyMe')], ['nobody', T('nobody')]]))
       + row(T('remoteAsk'), T('remoteAskSub'), spSw('remoteAsk')))
     + `<div data-after="remote"></div><div class="row"><button type="button" class="blue-btn" id="srv-add2">＋ ${esc(T('addServer'))}</button></div>`;
   el.querySelectorAll('[data-after="remote"]').forEach((x) => AFTER.remote?.(x));
+  $('rh-allow').onchange = async (e) => { await window.apex.setRemoteAllowed(e.target.checked); app.remoteAllowed = e.target.checked; AFTER.remote2(el); };
+  if ($('rh-end')) $('rh-end').onclick = () => { window.apex.endRemote(); setTimeout(() => AFTER.remote2(el), 400); };
 };
 
 const importCard = (title, sub, attr, dis) => `<button type="button" class="imp-card" ${attr} ${dis ? 'disabled' : ''}><div><b>${esc(title)}</b><small>${esc(sub)}</small></div>${dis ? `<span class="pill-st">${esc(T('soonAvail'))}</span>` : ICONS.chev}</button>`;

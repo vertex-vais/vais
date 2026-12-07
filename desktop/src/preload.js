@@ -45,6 +45,8 @@ contextBridge.exposeInMainWorld('apex', {
     quick: (open) => ipcRenderer.send('dock:quick', !!open), moveY: (dy) => ipcRenderer.send('dock:moveY', dy),
     config: () => ipcRenderer.invoke('dock:config'), onConfig: (fn) => ipcRenderer.on('dock:config', (_e, c) => fn(c)),
   },
+  setRemoteAllowed: (on) => ipcRenderer.invoke('settings:remoteAllowed', !!on),
+  endRemote: () => ipcRenderer.send('remote:end'),
   island: { mouse: (inside) => ipcRenderer.send('island:mouse', !!inside), dragX: (dx) => ipcRenderer.send('island:dragX', dx), onConfig: (fn) => ipcRenderer.on('island:config', (_e, c) => fn(c)) },
   update: { state: () => ipcRenderer.invoke('update:state'), run: () => ipcRenderer.invoke('update:run'), install: () => ipcRenderer.invoke('update:install') },
   restartIdle: () => ipcRenderer.invoke('app:restartIdle'),

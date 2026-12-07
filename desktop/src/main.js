@@ -11,6 +11,7 @@ const control = require('./control.js');
 const { STATUS, result, stop, describeAction } = require('./protocol.js');
 const { foregroundBounds } = require('./windowBounds.js');
 const preview = require('./preview.js');
+const { createRemote } = require('./remote.js');
 const engines = require('./engines.js');
 const { clipboard } = require('electron');
 const LANGS = ['de', 'en', 'es', 'fr', 'it', 'tr'];
@@ -54,7 +55,7 @@ const secure = { ...webPrefs(), preload: PRELOAD };
 function publicState() {
   const s = settings.load();
   return {
-    ...state, askEachAction: settings.permissionOf(s) === 'ask', permission: settings.permissionOf(s), previewEnabled: !!s.previewEnabled,
+    ...state, askEachAction: settings.permissionOf(s) === 'ask', permission: settings.permissionOf(s), previewEnabled: !!s.previewEnabled, remoteAllowed: !!s.remoteAllowed,
     onboarded: !!s.onboarded, lang: LANGS.includes(s.lang) ? s.lang : 'de', version: app.getVersion(), device: state.device || pairing.deviceName(s.deviceName),
     update: updState, grants: s.grants || {}, telemetry: !!s.telemetry, server: s.server, platform: process.platform, local: s.local || {}, ui: s.ui || {},
   };
@@ -214,10 +215,10 @@ function createPill() {
 }
 function showIslands() {
   const c = islandUi();
-  const visible = c.on && !!settings.getToken() && (state.status !== 'idle' || c.idle);
+  const visible = (c.on && !!settings.getToken() && (state.status !== 'idle' || c.idle)) || !!state.remote;
   for (const w of islands) {
     if (w.isDestroyed()) continue;
-    w.webContents.send('status', { status: state.status, emoji: STATUS[state.status] ?? '', task: state.task });
+    w.webContents.send('status', { status: state.status, emoji: STATUS[state.status] ?? '', task: state.task, remote: state.remote || null });
     if (visible && !SMOKE) w.showInactive(); else if (!SMOKE) w.hide();
   }
 }
@@ -256,15 +257,17 @@ function hideCursor() {
   if (cursorWin && !cursorWin.isDestroyed()) cursorWin.hide();
 }
 
-async function showOverlays(on) {
+async function showOverlays(on, { full = false } = {}) {
   for (const o of overlays) if (!o.isDestroyed()) o.destroy();
   overlays = [];
   if (!on) { hideCursor(); return; }
   let boundsList = screen.getAllDisplays().map((d) => d.bounds);
-  const fg = SMOKE ? { x: 80, y: 80, width: 640, height: 400 } : await foregroundBounds();
+  // Fernsteuerung: ganzer Hauptbildschirm leuchtet; Bot-Steuerung: nur das Fenster im Vordergrund
+  const fg = full ? null : SMOKE ? { x: 80, y: 80, width: 640, height: 400 } : await foregroundBounds();
+  if (full) boundsList = [screen.getPrimaryDisplay().bounds];
   if (fg) boundsList = [fg];
   // Nie über dem ApeX-Bot-Fenster oder seinem Chat leuchten
-  if (win && !win.isDestroyed() && win.isVisible()) {
+  if (!full && win && !win.isDestroyed() && win.isVisible()) {
     const wb = win.getBounds();
     const same = (b) => Math.abs(b.x - wb.x) < 24 && Math.abs(b.y - wb.y) < 24 && Math.abs(b.width - wb.width) < 48;
     if (win.isFocused() || (fg && same(fg))) boundsList = [];
@@ -336,6 +339,7 @@ function emergencyStop(reason = 'Not-Aus') {
   if (dup) { actionAbort?.abort(); return; }
   actionAbort?.abort();
   actionAbort = null;
+  remote?.end(`Not-Aus: ${reason}`);
   conn?.send(stop(reason));
   endControl();
   setStatus('idle', '');
@@ -374,7 +378,26 @@ function applyPreview(on, { announce = true } = {}) {
   push();
 }
 
+// Fernsteuerung vom Browser (aus, bis sie am PC erlaubt wird)
+let remote = null;
+function initRemote() {
+  if (remote) return;
+  remote = createRemote({
+    send: (o) => conn?.send(JSON.stringify(o)), settings, log: addLog, icon: nativeImage.createFromPath(ICON), smoke: SMOKE, webPrefs,
+    onActive: (by) => { state.remote = { by, since: Date.now() }; showOverlays(true, { full: true }); setStatus('controlling', 'Fernsteuerung aktiv'); rebuildTray(); },
+    onEnded: () => { state.remote = null; if (!state.controlling) showOverlays(false); setStatus('idle', ''); rebuildTray(); },
+  });
+}
+ipcMain.handle('settings:remoteAllowed', (_e, on) => {
+  const s = settings.load(); s.remoteAllowed = !!on; settings.save(s);
+  if (!on) remote?.end('Am PC ausgeschaltet');
+  addLog(on ? 'Fernsteuerung vom Browser erlaubt' : 'Fernsteuerung vom Browser aus');
+  push();
+  return !!on;
+});
+
 function startConnection() {
+  initRemote();
   const token = settings.getToken();
   if (!token) { state.paired = false; push(); return; }
   state.paired = true;
@@ -392,6 +415,7 @@ function startConnection() {
 }
 
 async function onServer(msg) {
+  if (msg.type.startsWith('remote.') && remote?.onServer(msg)) return;
   if (msg.type === 'welcome') { state.user = msg.user; if (msg.device) state.device = msg.device; push(); return; }
   if (msg.type === 'ping') { conn?.send(JSON.stringify({ type: 'pong' })); return; }
   if (msg.type === 'status') { if (!state.controlling || msg.status === 'controlling') setStatus(msg.status, msg.task); return; }
@@ -610,6 +634,7 @@ ipcMain.on('open:updates', () => shell.openExternal(`${settings.load().server}/#
 
 function forgetPairing() {
   if (dock && !dock.isDestroyed()) dock.destroy();
+  remote?.end('PC entkoppelt');
   settings.setToken(null); conn?.close(); conn = null; state.paired = false; state.online = 'offline';
   applyPreview(false, { announce: false });
   push();
@@ -688,6 +713,7 @@ function setPerm(value) {
   rebuildTray();
 }
 function rebuildTray() {
+  if (!tray) return;
   const s = settings.load();
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'ApeX Bot öffnen', click: () => createMain() },
@@ -696,6 +722,8 @@ function rebuildTray() {
     { label: 'Vor jeder Aktion fragen', type: 'radio', checked: settings.permissionOf(s) === 'ask', click: () => setPerm('ask') },
     { label: 'Voller Zugriff (Not-Aus bleibt)', type: 'radio', checked: settings.permissionOf(s) === 'full', click: () => setPerm('full') },
     { label: 'Bildschirm-Vorschau', type: 'checkbox', checked: !!s.previewEnabled, click: (item) => applyPreview(item.checked) },
+    { label: 'Fernsteuerung vom Browser erlauben', type: 'checkbox', checked: !!s.remoteAllowed, click: (item) => { s.remoteAllowed = item.checked; settings.save(s); if (!item.checked) remote?.end('Am PC ausgeschaltet'); push(); } },
+    ...(state.remote ? [{ label: `Fernsteuerung beenden (${state.remote.by})`, click: () => remote?.end('Am PC beendet') }] : []),
     { type: 'separator' },
     { label: 'Not-Aus (Strg+Umschalt+Esc)', click: () => emergencyStop('Menü') },
     { label: 'Beenden', role: 'quit' },

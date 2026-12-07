@@ -2920,6 +2920,12 @@ async function route() {
   if (h === '#statistik') return showStats();
   if (h === '#kontostand') return showKonto();
   if (h === '#premium') return showPremium();
+  if (h.startsWith('#join=')) {
+    // Einladung als Mitglied: Code merken, dann ApeX Bot öffnen
+    try { sessionStorage.setItem('apexJoin', h.slice(6).replace(/[^A-Za-z0-9]/g, '').slice(0, 12)); } catch { /* privat */ }
+    history.replaceState(null, '', `${location.pathname}#apex-bot`);
+    return route();
+  }
   if (h === '#apex-bot' || h === '#apexbot') {
     if ($('#d-apexbot')?.hidden) return go('');
     if (state.chat) resetChat();
