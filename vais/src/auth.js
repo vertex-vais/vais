@@ -99,7 +99,7 @@ export function describeDevice(ua = '') {
   return browser ? `${os} · ${browser}` : os;
 }
 
-async function startSession(res, userId, req = null, { notify = false } = {}) {
+export async function startSession(res, userId, req = null, { notify = false } = {}) {
   if ((await get('SELECT blocked FROM users WHERE id = ?', userId))?.blocked) {
     throw new HttpError(403, t('Dieses Konto wurde gesperrt. Schreib uns, wenn du denkst, dass das ein Fehler ist.', 'This account has been blocked. Contact us if you think this is a mistake.'));
   }
@@ -204,6 +204,11 @@ auth.post('/register', wrap(async (req, res) => {
     await run('UPDATE users SET password_hash = ? WHERE id = ?', hash, user.id);
   } else {
     await run('INSERT INTO users (email, password_hash, verified, created_at) VALUES (?, ?, 0, ?)', email, hash, Date.now());
+    const ref = String(req.headers.cookie || '').match(/(?:^|;\s*)apx_ref=([\w-]{6,16})/)?.[1];
+    if (ref) {
+      const nu = await get('SELECT id FROM users WHERE email = ?', email);
+      if (nu) import('./desktopMore.js').then((m) => m.noteReferral(Number(nu.id), ref, req.ip)).catch(() => {});
+    }
   }
   await issueCode(email, 'verify', req);
   res.json({ next: 'verify' });
@@ -216,6 +221,7 @@ auth.post('/verify', wrap(async (req, res) => {
   if (!user) throw new HttpError(400, t('Kein Konto zu dieser E-Mail gefunden.', 'No account found for this email.'));
   await consumeCode(email, 'verify', req.body?.code);
   await run('UPDATE users SET verified = 1 WHERE id = ?', user.id);
+  if (!user.verified) import('./desktopMore.js').then((m) => m.rewardReferral(Number(user.id))).catch(() => {});
   await startSession(res, user.id, req, { notify: true });
   res.json({ ok: true });
 }));

@@ -50,6 +50,7 @@ admin.post('/test-mode', wrap(async (req, res) => {
 const adminOnly = (req, res, next) => (req.isAdmin ? next() : next(new HttpError(403, t('Das dürfen nur Admins.', 'Only admins can do that.'))));
 
 const DAY = 24 * 3600 * 1000;
+{ const { registerAdminCredits } = await import('./desktopMore.js'); registerAdminCredits(admin, { adminOnly }); }
 const n = (row, key = 'n') => Number(row?.[key] ?? 0);
 
 // Status mit Details (Anbieter, Modelle, Telegram) – nur für Admins/Mods; öffentlich gibt es nur „KI: ok/eingeschränkt“

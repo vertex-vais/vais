@@ -57,6 +57,7 @@ export function initApexBot({ post, toast }) {
   $('#ab-device')?.addEventListener('change', () => { lastLogSig = ''; loadChat(); startPreview(); });
   $('#ab-pcs')?.addEventListener('click', onPcsClick);
   $('#ab-approvals')?.addEventListener('click', onApprove);
+  wireMobileChat();
   $('#apexbot')?.addEventListener('click', (e) => {
     const q = e.target.closest('[data-ab-q]');
     if (q) queueAction(q.dataset.abQ);
@@ -75,7 +76,10 @@ function openTab(name, { scroll = true } = {}) {
     document.getElementById(TAB_TARGETS[name] || 'ab-howto')
       ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  if (name === 'chat') startPreview();
+  if (name === 'chat') {
+    startPreview();
+    if (matchMedia('(max-width: 640px)').matches) { $('#ab-chat-box')?.classList.add('in-chat'); document.body.classList.add('ab-chat-full'); }
+  }
 }
 
 async function refreshAll() {
@@ -91,35 +95,41 @@ async function apiSend(method, url, body) {
   return data;
 }
 
-const curBot = () => bots.find((b) => b.id === botId) || bots[0] || { id: 0, name: 'ApeX', main: true, color: '#2563eb' };
+const curBot = () => bots.find((b) => b.id === botId) || bots[0] || { id: 0, name: 'ApeX', main: true, color: '#7c3aed' };
 
 function paintBots() {
   const ul = $('#ab-bots');
   if (!ul) return;
   ul.innerHTML = bots.map((b) => `<li><button type="button" class="ab-bot" data-bot="${b.id}" aria-current="${b.id === botId}">
-    <span class="ab-bav" style="background:${/^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '#2563eb'}">${b.main ? '<img src="/icons/apex-512-v3.png" alt="">' : esc((b.name || '?').charAt(0).toUpperCase())}</span>
+    <span class="ab-bav">${faceSvg(botColor(b), 30)}</span>
     <span class="ab-bname">${esc(b.name)}</span>${working.includes(b.id) ? '<span class="ab-typing" aria-label="arbeitet"><i></i><i></i><i></i></span>' : ''}</button></li>`).join('');
   const b = curBot();
   const title = $('#ab-chat-title');
   if (title) title.textContent = b.name;
   const text = $('#ab-text');
-  if (text) text.placeholder = t(`Nachricht an ${b.name}`, `Message ${b.name}`);
+  if (text) text.placeholder = t(`${b.name} fragen`, `Ask ${b.name}`);
+  const hn = $('#ab-hname'); if (hn) hn.textContent = b.name;
+  const hf = $('#ab-hface'); if (hf) hf.innerHTML = faceSvg(botColor(b), 26);
   const edit = $('#ab-botedit');
   if (edit) edit.hidden = !!b.main;
   if (b.main) { const f = $('#ab-botedit-form'); if (f) f.hidden = true; }
-  $('#apexbot')?.style.setProperty('--ab-bubble', /^#[0-9a-f]{6}$/i.test(b.color) ? b.color : '');
+  $('#apexbot')?.style.setProperty('--ab-bubble', botColor(b));
+  $('#apexbot')?.style.setProperty('--ab-bubble-text', textOn(botColor(b)));
 }
 
 async function loadBots() {
   try {
     bots = (await apiGet('/api/desktop/bots')).bots || [];
     if (!bots.some((b) => b.id === botId)) botId = 0;
-  } catch { bots = [{ id: 0, name: 'ApeX', main: true, color: '#2563eb' }]; }
+  } catch { bots = [{ id: 0, name: 'ApeX', main: true, color: '#7c3aed' }]; }
   paintBots();
 }
 
 function selectBot(id) {
   botId = id;
+  openSteps = new Set(); attached = []; paintAttach();
+  $('#ab-chat-box')?.classList.add('in-chat');
+  if (matchMedia('(max-width: 640px)').matches && !$('#ab-chat')?.hidden) document.body.classList.add('ab-chat-full');
   lastLogSig = '';
   $('#ab-botedit-form') && ($('#ab-botedit-form').hidden = true);
   paintBots();
@@ -395,25 +405,165 @@ async function loadChat() {
   }
 }
 
+// Schritt-Zeilen für die Vorschau: nur kurze, übersetzte Zusammenfassungen – nie Modelle, Anbieter, Werkzeuge oder Prompts (ApeX-Regel).
+const SECRET_RE = /(modell|model|anbieter|provider|prompt|system|tool|werkzeug|api|token|key|schlüssel|gpt|claude|gemini|llama|mistral|qwen|deepseek|grok|openai|anthropic|groq|openrouter|ollama|opencode)/i;
+const STEP_MAP = [
+  [/screenshot|bildschirmfoto|bildschirm/i, ['Schaut auf den Bildschirm', 'Looking at the screen']],
+  [/klick|click/i, ['Klickt etwas an', 'Clicking something']],
+  [/tipp|type|schreib/i, ['Schreibt Text', 'Typing text']],
+  [/taste|key ?press|hotkey/i, ['Drückt Tasten', 'Pressing keys']],
+  [/datei|file|ordner|folder/i, ['Arbeitet mit Dateien', 'Working with files']],
+  [/öffne|open|start/i, ['Öffnet ein Programm', 'Opening a program']],
+  [/such|search|web|internet/i, ['Sucht nach Informationen', 'Looking things up']],
+  [/routine/i, ['Richtet eine Routine ein', 'Setting up a routine']],
+  [/bild|image|video/i, ['Erstellt ein Bild', 'Creating an image']],
+  [/app:/i, ['Nutzt eine verbundene App', 'Using a connected app']],
+  [/merk|remember|erinner/i, ['Merkt sich etwas', 'Remembering something']],
+  [/tabelle|table/i, ['Schreibt in eine Tabelle', 'Writing to a table']],
+];
+function stepText(raw) {
+  const s = String(raw || '').replace(/\*\*|__|`+|^#+\s*|\[(.*?)\]\(.*?\)/gm, '$1').replace(/\s+/g, ' ').trim();
+  for (const [re, [de, en]] of STEP_MAP) if (re.test(s)) return t(de, en);
+  if (!s || SECRET_RE.test(s)) return t('Arbeitet an deiner Aufgabe', 'Working on your task');
+  return s.length > 90 ? s.slice(0, 88) + '…' : s;
+}
+function plain(text) { return String(text || '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/^#{1,6}\s+/gm, '').replace(/`{3}[\w-]*\n?/g, '').replace(/`([^`]+)`/g, '$1'); }
+function fmtDur(ms) {
+  const s = Math.max(1, Math.round(ms / 1000));
+  if (s < 60) return t(`${s} s`, `${s}s`);
+  const m = Math.floor(s / 60); const r = s % 60;
+  return r ? t(`${m} min ${r} s`, `${m} min ${r}s`) : t(`${m} min`, `${m} min`);
+}
+const BRAIN = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 003 3h1V4zm6 0a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-3 3h-1V4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+function okColor(c) { return /^#[0-9a-f]{6}$/i.test(c) ? c : '#7c3aed'; }
+// ApeX (Haupt-Bot) mit unveränderter Standardfarbe erscheint im Web-Chat lila.
+function botColor(b) { return b?.main && (!b.color || String(b.color).toLowerCase() === '#2563eb') ? '#7c3aed' : okColor(b?.color); }
+function textOn(hex) { const n = parseInt(hex.slice(1), 16); const l = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; return l > 0.62 ? '#111' : '#fff'; }
+export function faceSvg(color, size = 28) {
+  const c = okColor(color);
+  return `<svg class="ab-face" viewBox="0 0 40 40" width="${size}" height="${size}" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="${c}"/><circle cx="13" cy="13" r="9" fill="#fff" opacity=".16"/><g class="ab-eyes" fill="${textOn(c)}"><ellipse cx="14.5" cy="19" rx="2.6" ry="3.6"/><ellipse cx="25.5" cy="19" rx="2.6" ry="3.6"/></g></svg>`;
+}
+let openSteps = new Set();
+let lastMessages = [];
 function paintLog(messages) {
   const log = $('#ab-log');
   if (!log) return;
+  lastMessages = messages || [];
+  paintCtx();
   const busy = working.includes(botId);
-  const sig = JSON.stringify([botId, (messages || []).map((m) => m.id), busy]);
+  const sig = JSON.stringify([botId, lastMessages.map((m) => m.id), busy, [...openSteps], LANG]);
   if (sig === lastLogSig) return;
   lastLogSig = sig;
   const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const b = curBot();
-  const rows = (messages || []).map((m) => {
-    const kind = m.role === 'user' ? 'user' : (m.role === 'action' || m.kind === 'log' || m.kind === 'approval' || m.role === 'system') ? 'action' : 'bot';
-    return `<li class="ab-msg ${kind}"><span class="ab-role">${kind === 'user' ? t('Du', 'You') : kind === 'action' ? t('Aktion', 'Action') : esc(b.name)}</span><div class="ab-body"></div></li>`;
-  });
-  if (busy) rows.push(`<li class="ab-msg bot"><span class="ab-typing" aria-label="${t('arbeitet', 'working')}"><i></i><i></i><i></i></span></li>`);
+  const rows = []; const texts = [];
+  let lastUser = null; let steps = [];
+  const stepRow = (key, from, to, list) => {
+    if (!from) return '';
+    const n = list.length; const open = openSteps.has(key);
+    const head = `${BRAIN}<span>${esc(t(`${fmtDur(to - from)} nachgedacht`, `Thought for ${fmtDur(to - from)}`))}${n ? ` · ${esc(t(n === 1 ? '1 Schritt' : `${n} Schritte`, n === 1 ? '1 step' : `${n} steps`))}` : ''}</span>${n ? `<i class="ab-chev">${open ? '⌄' : '›'}</i>` : ''}`;
+    return `<li class="ab-think"><button type="button" class="ab-think-btn" data-steps="${key}" ${n ? '' : 'disabled'} aria-expanded="${open}">${head}</button>${open ? `<ol class="ab-steplist">${list.map((x) => `<li>${esc(stepText(x.text))}</li>`).join('')}</ol>` : ''}</li>`;
+  };
+  for (const m of lastMessages) {
+    if (m.role === 'user') { lastUser = m; steps = []; rows.push('<li class="ab-msg user"><div class="ab-body"></div></li>'); texts.push(m.text || ''); continue; }
+    if (m.kind === 'log' || m.role === 'system' || m.role === 'action') { steps.push(m); continue; }
+    if (m.kind === 'approval') { rows.push('<li class="ab-msg action"><div class="ab-body"></div></li>'); texts.push(stepText(m.text)); continue; }
+    if (lastUser) { rows.push(stepRow(String(m.id), lastUser.created, m.created, steps)); lastUser = null; steps = []; }
+    rows.push('<li class="ab-msg bot"><div class="ab-body"></div></li>'); texts.push(plain(m.text || m.content || ''));
+  }
+  if (busy) {
+    const cur = steps.length ? stepText(steps[steps.length - 1].text) : t('Liest deine Nachricht', 'Reading your message');
+    rows.push(`<li class="ab-working"><div class="ab-wrow">${faceSvg(botColor(b), 22)}<b>${esc(t('Denkt nach…', 'Thinking…'))}</b><i class="ab-chev">›</i></div><p class="ab-wprev">${esc(cur)}</p></li>`);
+  }
   if (!rows.length) rows.push(`<li class="ab-empty-chat">${b.main ? t('Schreib ApeX, was er auf deinem PC tun soll. Vor jeder Aktion wirst du gefragt.', 'Tell ApeX what to do on your PC. You are asked before every action.') : esc(b.description || t(`Das ist der Anfang deines Chats mit ${b.name}.`, `This is the start of your chat with ${b.name}.`))}</li>`);
   log.innerHTML = rows.join('');
-  [...log.querySelectorAll('.ab-body')].forEach((el, i) => { el.textContent = messages[i].text || messages[i].content || ''; });
+  [...log.querySelectorAll('.ab-body')].forEach((el, i) => { el.textContent = texts[i] ?? ''; });
   if (nearBottom || !log.dataset.seen) log.scrollTop = log.scrollHeight;
   log.dataset.seen = '1';
+  paintSend();
+}
+// Kontext: so viel, wie der Bot bei der nächsten Antwort liest (letzte 12 Nachrichten + Grundanweisung) im Verhältnis zum Platz, den der Server nutzt.
+const CTX_BUDGET = 60000; const CTX_BASE = 5000;
+function paintCtx() {
+  const used = lastMessages.filter((m) => m.kind === 'text' || !m.kind).slice(-12).reduce((n, m) => n + String(m.text || '').length, CTX_BASE) + String($('#ab-text')?.value || '').length;
+  const pct = Math.min(100, Math.round((used / CTX_BUDGET) * 100));
+  const ring = $('#ab-ctx-ring'); if (ring) ring.setAttribute('stroke-dasharray', `${(pct / 100) * 94.25} 94.25`);
+  const lab = $('#ab-ctx-pct'); if (lab) lab.textContent = t(`${pct} %`, `${pct}%`);
+}
+function paintSend() {
+  const busy = working.includes(botId);
+  const btn = $('#ab-send'); if (!btn) return;
+  btn.classList.toggle('stop', busy);
+  btn.setAttribute('aria-label', busy ? t('Stoppen', 'Stop') : t('Senden', 'Send'));
+  btn.type = busy ? 'button' : 'submit';
+}
+function togglePlus(open) {
+  const menu = $('#ab-plusmenu'); const btn = $('#ab-plus'); if (!menu || !btn) return;
+  const on = open ?? menu.hidden;
+  menu.hidden = !on; btn.classList.toggle('open', on); btn.setAttribute('aria-expanded', String(on));
+  if (on) paintCtx();
+}
+async function readAsText(file) { return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsText(file); }); }
+async function shrinkImage(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const k = Math.min(1, 768 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.72);
+  } finally { URL.revokeObjectURL(url); }
+}
+let attached = [];
+function paintAttach() {
+  const box = $('#ab-attach'); if (!box) return;
+  box.hidden = !attached.length;
+  box.innerHTML = attached.map((a, i) => `<span class="ab-chip">📎 ${esc(a)}<button type="button" data-unattach="${i}" aria-label="${esc(t('Entfernen', 'Remove'))}">×</button></span>`).join('');
+}
+async function onPick(input, image) {
+  const file = input.files?.[0]; input.value = '';
+  if (!file) return;
+  try {
+    if (!image && file.size > 200_000) throw new Error(t('Die Datei ist zu groß (höchstens 200 KB Text).', 'The file is too big (max. 200 KB of text).'));
+    const content = image ? await shrinkImage(file) : await readAsText(file);
+    const name = (file.name || (image ? t('Foto.jpg', 'Photo.jpg') : t('Datei', 'File'))).slice(0, 80);
+    await postFn(`/api/desktop/bots/${botId}/files`, { name, content, kind: 'file' });
+    attached.push(name); paintAttach();
+    toastFn(t(`„${name}“ hinzugefügt.`, `“${name}” added.`));
+  } catch (err) { toastFn(err.message); }
+}
+let rec = null;
+function onMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const btn = $('#ab-mic');
+  if (!SR) { toastFn(t('Spracheingabe gibt es in diesem Browser nicht.', 'Voice input is not available in this browser.')); return; }
+  if (rec) { rec.stop(); return; }
+  rec = new SR(); rec.lang = LANG === 'en' ? 'en-US' : 'de-DE'; rec.interimResults = true;
+  const ta = $('#ab-text'); const before = ta.value ? ta.value + ' ' : '';
+  rec.onresult = (e) => { ta.value = before + [...e.results].map((r) => r[0].transcript).join(''); paintCtx(); };
+  rec.onend = () => { rec = null; btn?.classList.remove('on'); };
+  btn?.classList.add('on'); rec.start();
+}
+function wireMobileChat() {
+  $('#ab-plus')?.addEventListener('click', (e) => { e.stopPropagation(); togglePlus(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#ab-plusmenu, #ab-plus')) togglePlus(false); if (!e.target.closest('#ab-moremenu, #ab-more')) toggleMore(false); });
+  $('#ab-plusmenu')?.addEventListener('click', (e) => { const k = e.target.closest('[data-ab-add]')?.dataset.abAdd; if (!k) return; togglePlus(false); $(`#ab-${k}`)?.click(); });
+  $('#ab-file')?.addEventListener('change', (e) => onPick(e.target, false));
+  $('#ab-photo')?.addEventListener('change', (e) => onPick(e.target, true));
+  $('#ab-camera')?.addEventListener('change', (e) => onPick(e.target, true));
+  $('#ab-attach')?.addEventListener('click', (e) => { const i = e.target.closest('[data-unattach]')?.dataset.unattach; if (i != null) { attached.splice(Number(i), 1); paintAttach(); } });
+  $('#ab-mic')?.addEventListener('click', onMic);
+  $('#ab-send')?.addEventListener('click', (e) => { if (working.includes(botId)) { e.preventDefault(); queueAction('cancel'); } });
+  $('#ab-text')?.addEventListener('input', (e) => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 140) + 'px'; });
+  $('#ab-log')?.addEventListener('click', (e) => { const k = e.target.closest('[data-steps]')?.dataset.steps; if (!k) return; openSteps.has(k) ? openSteps.delete(k) : openSteps.add(k); lastLogSig = ''; paintLog(lastMessages); });
+  $('#ab-more')?.addEventListener('click', (e) => { e.stopPropagation(); toggleMore(); });
+  $('#ab-hpill')?.addEventListener('click', () => { toggleMore(true); if (!curBot().main) { const f = $('#ab-botedit-form'); if (f) { f.hidden = false; fillBotEdit(); } } });
+  $('#ab-back')?.addEventListener('click', () => { $('#ab-chat-box')?.classList.remove('in-chat'); document.body.classList.remove('ab-chat-full'); });
+}
+function toggleMore(open) {
+  const m = $('#ab-moremenu'); const b = $('#ab-more'); if (!m || !b) return;
+  const on = open ?? !m.classList.contains('open');
+  m.classList.toggle('open', on); b.setAttribute('aria-expanded', String(on));
 }
 
 function paintApprovals(rows) {
@@ -444,12 +594,14 @@ async function onApprove(e) {
 
 async function onChat(e) {
   e.preventDefault();
-  const text = $('#ab-text').value.trim();
-  if (!text) return;
+  if (working.includes(botId)) { queueAction('cancel'); return; }
+  const raw = $('#ab-text').value.trim();
+  if (!raw && !attached.length) return;
+  const text = (attached.length ? attached.map((a) => t(`[Angehängt: ${a}]`, `[Attached: ${a}]`)).join(' ') + (raw ? '\n' : '') : '') + raw;
   const deviceId = Number($('#ab-device').value);
   try {
     await postFn('/api/desktop/messages', { deviceId, text, botId });
-    $('#ab-text').value = '';
+    $('#ab-text').value = ''; $('#ab-text').style.height = ''; attached = []; paintAttach();
     if (!working.includes(botId)) { working = [...working, botId]; paintBots(); }
     lastLogSig = '';
     await loadChat();
@@ -515,5 +667,5 @@ function stopPreview(hide) {
 }
 
 document.addEventListener('vais:view', (e) => {
-  if (e.detail !== 'apexbot') { stopPoll(); stopScan(); }
+  if (e.detail !== 'apexbot') { stopPoll(); stopScan(); document.body.classList.remove('ab-chat-full'); }
 });

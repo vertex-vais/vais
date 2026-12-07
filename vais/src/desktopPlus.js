@@ -173,7 +173,7 @@ export function registerDesktopPlus(desktop, h) {
 
   async function newDevice(userId, name, kind = 'pc') {
     const user = await get('SELECT id, email, role, plan, plan_until, test_mode FROM users WHERE id = ?', userId);
-    if (!user || !canUseApexBot(user)) throw new HttpError(403, t('ApeX Bot gibt es ab Plus. Du kannst dein Abo auf der ApeX-Webseite ändern.', 'ApeX Bot is available from Plus. You can change your plan on the ApeX website.'));
+    if (!user || !canUseApexBot(user)) throw new HttpError(403, t('Bitte melde dich bei ApeX an.', 'Please sign in to ApeX.'));
     const n = Number((await get('SELECT COUNT(*) n FROM desktop_devices WHERE user_id = ? AND revoked_at IS NULL', userId))?.n ?? 0);
     if (n >= MAX_DEVICES) throw new HttpError(400, t(`Höchstens ${MAX_DEVICES} Geräte. Trenne zuerst eins (Webseite → ApeX Bot → Geräte).`, `At most ${MAX_DEVICES} devices. Disconnect one first.`));
     const token = `apxd_${randomBytes(32).toString('base64url')}`;
@@ -222,7 +222,7 @@ export function registerDesktopPlus(desktop, h) {
   }));
   // Letzte Nachricht pro Bot (Liste: Zeit + Vorschau + ungelesen)
   desktop.get('/bots/last', botAccess, wrap(async (req, res) => {
-    const devId = Number(req.device?.id ?? req.query.deviceId) || 0;
+    const devId = Number(req.query.deviceId || req.device?.id) || 0;
     const rows = await all(`SELECT m.bot_id, m.id, m.role, m.text, m.kind, m.created_at FROM desktop_messages m
       JOIN (SELECT bot_id, MAX(id) mid FROM desktop_messages WHERE user_id = ? AND device_id = ? AND kind IN ('text','question','routine','update') GROUP BY bot_id) x ON x.mid = m.id`, req.user.id, devId);
     res.json({ last: rows.map((r) => ({ botId: Number(r.bot_id) || 0, id: Number(r.id), role: r.role, text: String(r.text).slice(0, 140), kind: r.kind, created: Number(r.created_at) })) });
@@ -243,7 +243,9 @@ export function registerDesktopPlus(desktop, h) {
   }));
   desktop.post('/routines', botAccess, wrap(async (req, res) => {
     limit(`routines:${req.user.id}`, 40, 60 * 60 * 1000);
-    const r = await createRoutine(req.user.id, { ...req.body, deviceId: req.device?.id ?? req.body?.deviceId });
+    const want = Number(req.body?.deviceId) || 0;
+    const okDev = want ? await get('SELECT id FROM desktop_devices WHERE id = ? AND user_id = ? AND revoked_at IS NULL', want, req.user.id) : null;
+    const r = await createRoutine(req.user.id, { ...req.body, deviceId: okDev ? want : req.device?.id });
     res.json({ routine: r });
   }));
   desktop.patch('/routines/:id', botAccess, wrap(async (req, res) => {

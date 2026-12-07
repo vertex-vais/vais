@@ -79,14 +79,13 @@ function connectWs(srv, token, extra = {}) {
   });
 }
 
-test('Free-Nutzer sieht ApeX Bot nicht, Plus und Admin schon', async () => {
+test('ApeX Bot ist kostenlos: jedes Konto sieht ihn', async () => {
   const srv = await startServer();
   const free = await signUp(srv, 'free@example.com');
   const me = await free.json('/api/auth/me');
   assert.equal(me.data.user.plan, 'free');
-  assert.equal(me.data.user.apexBot, undefined);
-  assert.equal((await free.json('/api/desktop/devices')).status, 403);
-  assert.equal((await free.json('/api/desktop/pair/confirm', { code: '123456' })).status, 403);
+  assert.equal(me.data.user.apexBot, true);
+  assert.equal((await free.json('/api/desktop/devices')).status, 200);
 
   const admin = await signUp(srv, 'admin@example.com');
   const ame = await admin.json('/api/auth/me');
@@ -180,7 +179,7 @@ test('planOf und canUseApexBot (ohne Server)', async () => {
   assert.equal(KEY_LIMITS.ultra, 20);
   assert.equal(canUseApexBot(null), false);
   assert.equal(canUseApexBot({ plan: 'pro' }), true);
-  assert.equal(canUseApexBot({ plan: 'free' }), false);
+  assert.equal(canUseApexBot({ plan: 'free' }), true);
   process.env.ADMIN_EMAILS = prev;
 });
 
@@ -212,7 +211,7 @@ test('Admin kann Abos geben und wegnehmen, auch mit Enddatum', async () => {
   assert.equal(after.planExpired, true);
   const me2 = await user.json('/api/auth/me');
   assert.equal(me2.data.user.plan, 'free');
-  assert.equal(me2.data.user.apexBot, undefined);
+  assert.equal(me2.data.user.apexBot, true); // ApeX Bot ist kostenlos
 
   const gone = await admin.json('/api/admin/plan', { userId: row.id, plan: 'free' });
   assert.equal(gone.status, 200);

@@ -32,7 +32,8 @@ test('planOf: abgelaufenes Abo gilt als Free, ohne Datum bleibt der Plan', () =>
   assert.equal(planExpired({ plan: 'plus', plan_until: past }), true);
   assert.equal(planUntilOf({ plan_until: past }), past);
   assert.equal(canUseApexBot({ plan: 'pro' }), true);
-  assert.equal(canUseApexBot({ plan: 'plus', plan_until: past }), false);
-  assert.equal(canUseApexBot({ plan: 'free' }), false);
+  // ApeX Bot ist kostenlos
+  assert.equal(canUseApexBot({ plan: 'plus', plan_until: past }), true);
+  assert.equal(canUseApexBot({ plan: 'free' }), true);
   assert.equal(canUseApexBot(null), false);
 });

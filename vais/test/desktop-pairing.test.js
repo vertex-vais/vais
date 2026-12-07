@@ -110,9 +110,9 @@ test('Kopplung: Code → bestätigen → Schlüssel einmal → widerrufen', asyn
   const list = await user.json('/api/desktop/devices');
   assert.equal(list.data.devices.length, 1);
   assert.ok(!JSON.stringify(list.data).includes('apxd_'));
-  // fremde Nutzer können nicht trennen (Free: kein Zugang; Plus: Gerät nicht ihres)
+  // fremde Nutzer können nicht trennen (Gerät nicht ihres)
   const other = await signUp(srv, 'other@example.com');
-  assert.equal((await other.json('/api/desktop/devices/revoke', { id: list.data.devices[0].id })).status, 403);
+  assert.equal((await other.json('/api/desktop/devices/revoke', { id: list.data.devices[0].id })).status, 404);
   const admin = user;
   const others = (await admin.json('/api/admin/users')).data.users.find((u) => u.email === 'other@example.com');
   assert.equal((await admin.json('/api/admin/plan', { userId: others.id, plan: 'plus' })).status, 200);

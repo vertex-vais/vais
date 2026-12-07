@@ -1289,6 +1289,7 @@ export async function complete({ model, messages, tools, signal, maxTokens, reas
     noteOk(model);
     const message = json.choices?.[0]?.message ?? { content: '' };
     message.finish = json.choices?.[0]?.finish_reason ?? null;
+    if (json.usage) message.usage = json.usage;
     message.sources = sourcesFromData({ m: { ...message, content: undefined }, citations: json.citations });
     return message;
   }
@@ -1339,6 +1340,7 @@ export async function complete({ model, messages, tools, signal, maxTokens, reas
   noteOk(model);
   const message = json.choices?.[0]?.message ?? { content: '' };
   message.finish = json.choices?.[0]?.finish_reason ?? null; // 'length' = abgeschnitten
+  if (json.usage) message.usage = json.usage;
   message.sources = sourcesFromData({ m: { ...message, content: undefined }, citations: json.citations });
   return message;
 }
@@ -1385,6 +1387,7 @@ async function completeOwnCustom({ upstream, messages, guard, signal, maxTokens,
   const json = await readAnswer(res, guard, signal, onDelta);
   const message = json.choices?.[0]?.message ?? { content: '' };
   message.finish = json.choices?.[0]?.finish_reason ?? null;
+  if (json.usage) message.usage = json.usage;
   message.sources = [];
   return message;
 }

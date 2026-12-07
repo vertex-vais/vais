@@ -139,12 +139,13 @@ export async function deviceForToken(token) {
 
 function assertApexBot(user) {
   if (!canUseApexBot(user)) {
-    throw new HttpError(403, t('ApeX Bot gibt es ab dem Plus-Plan. Admins sehen den Bereich immer.', 'ApeX Bot is available from the Plus plan. Admins always see the section.'));
+    throw new HttpError(403, t('Bitte melde dich bei ApeX an.', 'Please sign in to ApeX.'));
   }
 }
 
 async function ownDevice(user, idRaw, device) {
-  if (device) return device;
+  // Server-Wechsel in der App: anderes Gerät desselben Kontos (sonst das eigene)
+  if (device && (idRaw == null || idRaw === '' || Number(idRaw) === Number(device.id))) return device;
   const id = Number(idRaw);
   const row = Number.isInteger(id)
     ? await get('SELECT * FROM desktop_devices WHERE id = ? AND user_id = ? AND revoked_at IS NULL', id, user.id)
@@ -289,6 +290,29 @@ desktop.get('/downloads', wrap(async (_req, res) => {
   res.json(await listDesktopDownloads());
 }));
 
+// Auto-Update (electron-updater, generischer Anbieter): latest*.yml und Installer kommen von GitHub-Releases (desktop-v*).
+// stable = nur normale Releases, beta = auch Vorabversionen. Antwort ist eine Weiterleitung zur Datei auf GitHub.
+let updCache = { at: 0, list: null };
+desktop.get('/update/:channel/:file', wrap(async (req, res) => {
+  const channel = req.params.channel === 'beta' ? 'beta' : 'stable';
+  let file = String(req.params.file);
+  if (!/^[\w.\-]{3,120}$/.test(file)) throw new HttpError(400, 'bad file');
+  file = file.replace(/^beta(-linux(-arm64)?)?\.yml$/, (_m, l) => `latest${l || ''}.yml`);
+  if (Date.now() - updCache.at > 5 * 60 * 1000 || !updCache.list) {
+    try {
+      const r = await fetch(GH_RELEASES, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'apex-desktop' }, signal: AbortSignal.timeout(8000) });
+      if (r.ok) updCache = { at: Date.now(), list: await r.json() };
+    } catch { /* alter Stand */ }
+  }
+  for (const rel of Array.isArray(updCache.list) ? updCache.list : []) {
+    if (!/^desktop-v/.test(String(rel.tag_name)) || rel.draft || (rel.prerelease && channel !== 'beta')) continue;
+    const a = (rel.assets ?? []).find((x) => x.name === file);
+    if (a?.browser_download_url) return res.redirect(302, a.browser_download_url);
+    if (/\.yml$/.test(file)) break; // neueste passende Version hat keine Update-Datei → kein Update
+  }
+  throw new HttpError(404, t('Kein Update gefunden.', 'No update found.'));
+}));
+
 desktop.post('/pair/start', wrap(async (req, res) => {
   limit(`start:${req.ip}`, 10, 60 * 60 * 1000);
   await run('DELETE FROM desktop_pairings WHERE expires_at < ?', Date.now() - PAIR_TTL_MS);
@@ -367,10 +391,12 @@ const cleanFace = (v) => Math.max(0, Math.min(13, Number(v) || 0));
 // Modell eines eigenen Bots: „apex“ oder eine eigene Verbindung des Kontos (own:<id>)
 async function cleanModel(userId, v) {
   const m = String(v ?? 'apex');
-  const own = m.match(/^own:(\d+)$/);
+  if (/^apex(:(fast|strong|code|vision|think|long))?$/.test(m)) return m;
+  if (/^local:(opencode|gemini|claude|codex|qwen|ollama):[\w.\-/:@]{1,160}$/.test(m)) return m;
+  const own = m.match(/^own:(\d+)(:[\w.\-/:]{1,120})?$/);
   if (!own) return 'apex';
   const row = await get("SELECT id FROM user_api_keys WHERE id = ? AND user_id = ? AND enabled = 1 AND provider != 'cursor'", Number(own[1]), userId);
-  return row ? `own:${Number(row.id)}` : 'apex';
+  return row ? `own:${Number(row.id)}${own[2] || ''}` : 'apex';
 }
 const cleanColor = (v) => (/^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : null);
 function publicBot(r) {
@@ -400,14 +426,24 @@ desktop.get('/bots', botAccess, wrap(async (req, res) => {
 desktop.post('/bots', botAccess, wrap(async (req, res) => {
   limit(`bots:${req.user.id}`, 30, 60 * 60 * 1000);
   const n = Number((await get('SELECT COUNT(*) n FROM apex_bots WHERE user_id = ? AND deleted_at IS NULL', req.user.id))?.n ?? 0);
-  if (n >= MAX_BOTS) throw new HttpError(400, t(`Höchstens ${MAX_BOTS} eigene Bots.`, `At most ${MAX_BOTS} own bots.`));
+  const { serverPrefs } = await import('./desktopServer.js');
+  const cap = Math.min(MAX_BOTS, Number((await serverPrefs(req.user.id).catch(() => ({}))).botsMax) || MAX_BOTS);
+  if (n >= cap) throw new HttpError(400, t(`Höchstens ${cap} eigene Bots.`, `At most ${cap} own bots.`));
   const name = cleanName(req.body?.name);
   if (!name || name === 'PC') throw new HttpError(400, t('Bitte gib dem Bot einen Namen.', 'Please give the bot a name.'));
   const now = Date.now();
   await run('INSERT INTO apex_bots (user_id, name, title, description, instructions, color, created_at, updated_at, model, face) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     req.user.id, name, cleanText(req.body?.title, 40), cleanText(req.body?.description, 400), cleanText(req.body?.instructions, 4000),
-    cleanColor(req.body?.color) || BOT_COLORS[n % BOT_COLORS.length], now, now, await cleanModel(req.user.id, req.body?.model), cleanFace(req.body?.face));
+    cleanColor(req.body?.color) || BOT_COLORS[n % BOT_COLORS.length], now, now, await cleanModel(req.user.id, req.body?.model ?? (await (await import('./desktopMore.js')).botPrefs(req.user.id, -1)).defaultModel), cleanFace(req.body?.face));
   const row = await get('SELECT * FROM apex_bots WHERE user_id = ? ORDER BY id DESC', req.user.id);
+  // Standardwerte für neue Bots (Servereinstellungen): Zugriff und Ersatzmodelle
+  {
+    const sp = await serverPrefs(req.user.id).catch(() => ({}));
+    const init = {};
+    if (sp.defaultAccess && sp.defaultAccess !== 'full') init.access = sp.defaultAccess;
+    if (sp.defaultFallbacks?.length) { init.fallbacks = sp.defaultFallbacks; init.fallbackMode = 'auto'; }
+    if (Object.keys(init).length) await run('INSERT INTO apex_bot_prefs (user_id, bot_id, prefs) VALUES (?, ?, ?) ON CONFLICT(user_id, bot_id) DO NOTHING', req.user.id, Number(row.id), JSON.stringify(init));
+  }
   // Erste Nachricht des neuen Bots: Frage-Karte „Womit fangen wir an?“ (aus Name und Aufgabe)
   const dev = req.device ?? await get('SELECT * FROM desktop_devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY last_seen DESC', req.user.id);
   if (dev) {
@@ -600,6 +636,10 @@ desktop.post('/messages', botAccess, wrap(async (req, res) => {
 
 const { registerDesktopPlus } = await import('./desktopPlus.js');
 registerDesktopPlus(desktop, { botAccess, botUser, limit, cleanName, sendToDevice, deviceOnline, publicDeviceRow: publicDevice });
+const { registerDesktopMore } = await import('./desktopMore.js');
+registerDesktopMore(desktop, { botAccess, limit });
+const { registerDesktopServer } = await import('./desktopServer.js');
+registerDesktopServer(desktop, { botAccess, limit });
 
 desktop.use(errorHandler);
 

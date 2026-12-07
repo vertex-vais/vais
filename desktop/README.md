@@ -69,7 +69,7 @@ App bauen: `npm run dist:mac`.
 
 ## Koppeln
 1. ApeX Desktop starten → kurze Erklärung inkl. großem Not-Aus → **Code und QR anzeigen**.
-2. In ApeX (iPhone oder Browser, ab Plus): *ApeX Bot* → *PC verbinden* → Code eingeben oder QR scannen.
+2. In ApeX (iPhone oder Browser, kostenlos): *ApeX Bot* → *PC verbinden* → Code eingeben oder QR scannen.
 3. Fertig – der Avatar zeigt „verbunden“. Trennen: in ApeX unter *PC verbinden* oder im Tray-Menü.
 
 Anderer Server (z. B. lokal): `APEX_SERVER=http://localhost:3000 npm start`.

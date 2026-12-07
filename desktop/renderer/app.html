@@ -2,181 +2,278 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'">
+<link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="app.css">
-<title>ApeX</title>
+<link rel="stylesheet" href="app2.css">
+<title>ApeX Bot</title>
 </head>
 <body>
-  <div class="titlebar" aria-hidden="true"></div>
+  <div class="drag" aria-hidden="true"></div>
 
-  <!-- Onboarding 1: Sprache -->
-  <section id="ob-lang" class="onboard" hidden>
-    <div class="ob-brand"><img src="../assets/apex-192.png" alt=""><span>ApeX</span></div>
-    <p class="ob-sub" data-i="chooseLang">Wähle deine Sprache</p>
-    <div class="wheel" id="wheel" role="listbox" tabindex="0" aria-label="Sprache">
-      <button type="button" class="wheel-opt" data-lang="de" role="option">🇩🇪 Deutsch</button>
-      <button type="button" class="wheel-opt" data-lang="en" role="option">🇬🇧 English</button>
+  <!-- ── Erster Start ─────────────────────────────────────────── -->
+  <!-- 1 Sprache -->
+  <section id="ob-lang" class="ob" hidden>
+    <div class="ob-col">
+      <div class="brand-row"><img class="brand-logo" src="../assets/apex-192.png" alt=""><span class="wordmark">ApeX Bot</span></div>
+      <p class="ob-small" data-i="chooseLang">Sprache wählen</p>
+      <div class="wheel-wrap">
+        <div class="wheel" id="wheel" role="listbox" tabindex="0" aria-label="Sprache"></div>
+        <div class="wheel-arrows"><button type="button" id="wheel-up" aria-label="hoch"><svg viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button><button type="button" id="wheel-down" aria-label="runter"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button></div>
+      </div>
+      <button type="button" class="pill-btn wide" id="ob-lang-next"><span data-i="continue">Weiter</span> <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
     </div>
-    <button type="button" class="btn wide" id="ob-lang-next"><span data-i="continue">Weiter</span> →</button>
   </section>
 
-  <!-- Onboarding 2: Koppeln (statt E-Mail-Login) -->
-  <section id="ob-pair" class="onboard" hidden>
-    <div class="ob-brand"><img src="../assets/apex-192.png" alt=""><span>ApeX</span></div>
-    <h1 data-i="pairTitle">Mit ApeX verbinden</h1>
-    <p class="ob-sub" data-i="pairHint">Öffne ApeX im Browser oder auf dem Handy → ApeX Bot → „PC verbinden“ und gib den Code ein oder scanne den QR-Code.</p>
-    <div id="pair-idle"><button type="button" class="btn wide" id="pair-start" data-i="pairStart">Code und QR anzeigen</button></div>
-    <div id="pair-box" class="pair-box" hidden>
-      <p class="code" id="pair-code"></p>
-      <img id="pair-qr" class="qr" alt="QR" hidden>
-      <p class="muted small" id="pair-exp"></p>
-      <button type="button" class="btn ghost" id="pair-cancel" data-i="cancel">Abbrechen</button>
+  <!-- 2 Kurze Info -->
+  <section id="ob-info" class="ob" hidden>
+    <div class="ob-col">
+      <div class="brand-row"><img class="brand-logo" src="../assets/apex-192.png" alt=""><span class="wordmark">ApeX Bot</span></div>
+      <h1 class="ob-h" data-i="infoTitle">Deine KI-Bots auf deinem PC</h1>
+      <ul class="info-list">
+        <li><span class="info-ic">💬</span><div><b data-i="info1">Chatten und erledigen lassen</b><small data-i="info1s">Schreib deinen Bots wie im Messenger – sie arbeiten für dich.</small></div></li>
+        <li><span class="info-ic">🖱️</span><div><b data-i="info2">Auf deinem PC arbeiten</b><small data-i="info2s">Nur mit deiner Erlaubnis. Esc stoppt alles sofort.</small></div></li>
+        <li><span class="info-ic">⏰</span><div><b data-i="info3">Routinen</b><small data-i="info3s">Bots melden sich täglich, wöchentlich oder einmal zur gewünschten Zeit.</small></div></li>
+      </ul>
+      <button type="button" class="pill-btn wide" id="ob-info-next"><span data-i="continue">Weiter</span> <svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+      <button type="button" class="link" id="ob-info-back" data-i="back">Zurück</button>
     </div>
-    <p class="err" id="pair-err" role="status"></p>
-    <button type="button" class="link-btn" id="ob-back" data-i="back">Zurück</button>
-    <p class="ob-foot muted small" data-i="privacyFoot">🔒 ApeX fragt vor jeder Aktion auf deinem PC. Not-Aus: Strg+Umschalt+Esc.</p>
   </section>
 
-  <!-- Hauptfenster -->
+  <!-- 3 Anmelden -->
+  <section id="ob-login" class="ob" hidden>
+    <div class="ob-col">
+      <div class="brand-row"><img class="brand-logo" src="../assets/apex-192.png" alt=""><span class="wordmark">ApeX Bot</span></div>
+      <h1 class="ob-h" data-i="loginTitle">Bei ApeX Bot anmelden</h1>
+      <p class="ob-sub" data-i="loginSub">Melde dich mit deiner E-Mail an oder erstelle ein Konto.</p>
+      <form id="login-form" class="form" novalidate>
+        <input id="login-email" type="email" autocomplete="username" placeholder="E-Mail" data-i-ph="email" required>
+        <div class="pw-wrap" id="pw-wrap"><input id="login-pw" type="password" autocomplete="current-password" placeholder="Passwort" data-i-ph="password"><button type="button" class="pw-eye" id="pw-eye" aria-label="Passwort anzeigen"><svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+        <input id="login-code" inputmode="numeric" maxlength="6" placeholder="Code aus der E-Mail" data-i-ph="codeFromMail" hidden>
+        <button type="submit" class="light-btn wide" id="login-submit" data-i="signIn">Anmelden</button>
+      </form>
+      <button type="button" class="link small" id="login-forgot" data-i="forgot">Passwort vergessen? Code per E-Mail</button>
+      <p class="err" id="login-err" role="status"></p>
+      <p class="ob-foot"><span data-i="noAccount">Noch kein Konto?</span> <button type="button" class="link" id="login-signup" data-i="createAccount">Konto erstellen</button> · <button type="button" class="link" id="login-pair" data-i="pairInstead">Mit Code koppeln</button></p>
+      <div id="pair-box" class="pair-box" hidden>
+        <p class="ob-sub" data-i="pairHint">Öffne ApeX im Browser oder auf dem Handy → ApeX Bot → „PC verbinden“ und gib den Code ein.</p>
+        <p class="code" id="pair-code"></p><img id="pair-qr" class="qr" alt="QR" hidden><p class="ob-small" id="pair-exp"></p>
+        <button type="button" class="link" id="pair-cancel" data-i="cancel">Abbrechen</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 KI wählen -->
+  <section id="ob-setup" class="ob" hidden>
+    <div class="ob-col wide-col">
+      <div class="faces-row" id="faces-row" aria-hidden="true"></div>
+      <h1 class="hero" data-i="teamTitle">Bau dein KI-Team.</h1>
+      <p class="ob-sub" data-i="teamSub">Wähl die KI für deine Bots.</p>
+      <div class="choice-card">
+        <button type="button" class="choice-row" id="setup-apex"><div><b data-i="useApex">ApeX-Modelle nutzen</b><small data-i="useApexSub">Kein eigenes KI-Abo nötig.</small></div><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <button type="button" class="choice-row" id="setup-own"><div><b data-i="ownAi">Eigene KI verbinden</b><small><span data-i="ownAiSub">ChatGPT, Claude, Gemini und mehr</span> <span class="prov-icons" id="prov-icons"></span></small></div><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <label class="choice-row check-row"><input type="checkbox" id="setup-telemetry"><div><b data-i="helpImprove">Hilf mit, ApeX Bot besser zu machen</b><small data-i="helpImproveSub">Teilt nur Nutzungsdaten, nie Chats oder Dateien.</small></div></label>
+      </div>
+      <p class="ob-foot small"><span data-i="termsA">Mit dem Fortfahren stimmst du den</span> <button type="button" class="link" data-web="/nutzungsbedingungen" data-i="terms">Nutzungsbedingungen</button> <span data-i="termsB">zu. Mehr dazu im</span> <button type="button" class="link" data-web="/datenschutz" data-i="privacy">Datenschutz</button>.</p>
+    </div>
+  </section>
+
+  <!-- 5 PC-Steuerung -->
+  <section id="ob-perm" class="ob" hidden>
+    <div class="ob-col wide-col perm-col">
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i><i class="on"></i></div>
+      <h1 class="ob-h big" data-i="permTitle">ApeX Bot kann deinen PC steuern</h1>
+      <div class="perm-art" aria-hidden="true">
+        <div class="art-win"><div class="art-bar"><i></i><i></i><i></i></div><div class="art-lines"><b></b><b></b><b class="short"></b><b></b></div></div>
+        <svg class="art-cursor" viewBox="0 0 24 24"><path d="M4 3l14 7-6 2-2 6z"/></svg>
+        <span class="art-ball" id="art-ball"></span>
+      </div>
+      <div class="perm-head"><div><b data-i="enableControl">PC-Steuerung aktivieren</b><small data-i="enableControlSub">Alles ist freiwillig. Du kannst es später in den Einstellungen ändern.</small></div><button type="button" class="outline-btn" id="perm-recheck" data-i="recheck">Erneut prüfen</button></div>
+      <div class="perm-list" id="perm-list"></div>
+      <button type="button" class="light-btn wide pill" id="perm-open" data-i="openApp">ApeX Bot öffnen</button>
+    </div>
+  </section>
+
+  <!-- ── Hauptfenster ─────────────────────────────────────────── -->
   <div id="shell" class="shell" hidden>
+    <div class="titlebar"><img src="../assets/apex-192.png" alt=""><span>ApeX Bot</span></div>
+    <header class="topbar">
+      <div class="tb-left">
+        <button type="button" class="tb-btn" id="nav-back" title="Zurück"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></svg></button>
+        <button type="button" class="tb-btn" id="nav-fwd" title="Vor"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+        <button type="button" class="tb-btn" id="toggle-list" title="Seitenleiste"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+      </div>
+      <div class="tabs-bar" id="tabs-bar"></div>
+      <button type="button" class="tb-btn" id="tab-plus" title="Neuer Bot"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+      <div class="tb-right"><span class="status-chip" id="status-chip"></span><label class="model-pill" id="model-pill"><span class="mp-ic" id="mp-ic"></span><select id="top-model" aria-label="Modell"></select><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></label><button type="button" class="tb-btn" id="top-agent" title="Bot"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button><button type="button" class="tb-btn" id="toggle-side" title="Bot-Einstellungen"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button></div>
+    </header>
+
     <nav class="rail" aria-label="Navigation">
-      <button type="button" class="rail-btn active" id="rail-bots" data-i-title="bots" title="Bots"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="4"/><path d="M12 3v4M9 12h.01M15 12h.01"/></svg></button>
-      <button type="button" class="rail-btn" id="rail-activity" data-i-title="activity" title="Aktivität"><svg viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></button>
+      <img class="rail-logo" src="../assets/apex-192.png" alt="ApeX Bot">
+      <button type="button" class="rail-btn active" data-view="chats" id="rail-chats" title="Bots"><svg viewBox="0 0 24 24"><rect x="4" y="7" width="16" height="12" rx="4"/><path d="M12 3v4M9 12v1M15 12v1"/></svg></button>
+      <button type="button" class="rail-btn" data-view="routines" id="rail-routines" title="Routinen"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg></button>
+      <button type="button" class="rail-btn" data-view="tasks" id="rail-tasks" title="Aufgaben"><svg viewBox="0 0 24 24"><path d="M10 6h10M10 12h10M10 18h10M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17"/></svg></button>
+      <button type="button" class="rail-btn" data-view="usage" id="rail-usage-view" title="Nutzung"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></button>
+      <button type="button" class="rail-btn" data-view="connections" id="rail-connections" title="Module"><svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5"/></svg></button>
+      <button type="button" class="rail-btn" id="rail-more" title="Mehr"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg></button>
       <div class="rail-gap"></div>
-      <button type="button" class="rail-btn stop-btn" id="rail-stop" data-i-title="stopAll" title="Not-Aus"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
-      <button type="button" class="rail-btn" id="rail-settings" data-i-title="settings" title="Einstellungen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-      <button type="button" class="rail-avatar" id="rail-account" data-i-title="account" title="Konto"><img src="../assets/apex-192.png" alt=""><span class="online-dot" id="online-dot"></span></button>
+      <button type="button" class="rail-spark" id="rail-usage" title="Nutzung"><svg viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-7.8-2.2L2 12l7.8-2.2z"/></svg><span class="badge" id="usage-badge">–</span></button>
+      <button type="button" class="rail-btn" data-web="/#apex-bot" id="rail-store" title="Store"><svg viewBox="0 0 24 24"><path d="M4 9l1-5h14l1 5M4 9h16v11H4zM9 20v-6h6v6"/></svg></button>
+      <button type="button" class="rail-btn" data-view="help" id="rail-help" title="Hilfe"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5V14M12 17h.01"/></svg></button>
+      <button type="button" class="rail-btn" id="rail-settings" title="Einstellungen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <button type="button" class="rail-avatar" id="rail-account" title="Konto"><span id="rail-av"></span><span class="online-dot" id="online-dot"></span></button>
     </nav>
 
-    <aside class="list-col">
+    <aside class="list-col" id="list-col">
       <div class="list-head">
-        <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" type="search" placeholder="Suchen" data-i-ph="search"></label>
-        <button type="button" class="icon-btn" id="filter-btn" data-i-title="filter" title="Filter"><svg viewBox="0 0 24 24"><path d="M4 5h16l-6 8v5l-4 2v-7z"/></svg></button>
-        <button type="button" class="plus-btn" id="new-bot-btn" data-i-title="newBot" title="Neuer Bot"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+        <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" type="search" placeholder="Suchen" data-i-ph="search"><button type="button" class="in-btn" id="filter-btn" title="Filter"><svg viewBox="0 0 24 24"><path d="M4 5h16l-6 8v5l-4 2v-7z"/></svg></button></label>
+        <button type="button" class="round-plus" id="new-bot-btn" title="Neuer Bot"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
       </div>
-      <div class="tabs" role="tablist">
-        <button type="button" role="tab" class="tab active" data-filter="all" data-i="all">Alle</button>
-        <button type="button" role="tab" class="tab" data-filter="working" data-i="working">Arbeitet</button>
+      <div class="list-tabs" role="tablist">
+        <button type="button" role="tab" class="lt active" data-filter="all" data-i="all">Alle</button>
+        <button type="button" role="tab" class="lt" data-filter="unread" data-i="unread">Ungelesen</button>
+        <button type="button" class="in-btn lt-sliders" id="sort-btn" title="Sortieren"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg></button>
       </div>
-      <ul class="bot-list" id="bot-list" aria-label="Bots"></ul>
-      <div class="activity" id="activity" hidden>
-        <h3 data-i="activity">Aktivität</h3>
-        <ol id="activity-log"></ol>
+      <ul class="bot-list" id="bot-list"></ul>
+      <div class="promo" id="promo" hidden>
+        <button type="button" class="promo-x" id="promo-x" aria-label="Schließen">×</button>
+        <div class="promo-faces" id="promo-faces" aria-hidden="true"></div>
+        <b data-i="promoTitle">Deine Agenten in der Hosentasche</b>
+        <div class="promo-btns"><button type="button" class="black-pill" data-web="/?install=ios" data-i="iphone">iPhone</button><button type="button" class="black-pill" data-web="/?install=android" data-i="android">Android</button></div>
       </div>
     </aside>
 
-    <main class="chat-col">
-      <header class="chat-top">
-        <div class="chat-tab" id="chat-tab"><span class="av sm" id="top-av"></span><b id="top-name">ApeX</b><span class="muted" id="top-title"></span></div>
-        <div class="chat-top-right">
-          <span class="pill-status" id="status-pill"></span>
-          <button type="button" class="icon-btn" id="toggle-settings" data-i-title="botSettings" title="Bot-Einstellungen"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
-        </div>
-      </header>
-
-      <div class="chat-scroll" id="chat-scroll">
-        <div class="chat-empty" id="chat-empty"></div>
-        <ol class="msgs" id="msgs" aria-live="polite"></ol>
-      </div>
-
-      <form class="composer" id="composer" novalidate>
-        <textarea id="input" rows="1" maxlength="4000" placeholder="Nachricht an ApeX"></textarea>
-        <button type="submit" class="send" id="send" data-i-title="send" title="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
-      </form>
-
-      <!-- Neuer Bot (wie OpenBot "New agent") -->
-      <section class="new-bot" id="new-bot" hidden>
-        <div class="nb-inner">
-          <div class="av xl" id="nb-av">B</div>
-          <div class="swatches" id="nb-colors"></div>
-          <label class="field"><span><span data-i="name">Name</span> *</span><input id="nb-name" maxlength="60" placeholder="Neuer Bot" data-i-ph="newBotName"></label>
-          <label class="field"><span data-i="helpWith">Wobei soll der Bot helfen?</span><textarea id="nb-desc" rows="3" maxlength="400" placeholder="z. B. Reisen planen, Angebote vergleichen oder bei Alltagsaufgaben helfen." data-i-ph="helpPh"></textarea></label>
-          <div class="nb-actions"><button type="button" class="btn ghost" id="nb-cancel" data-i="cancel">Abbrechen</button><button type="button" class="btn" id="nb-create" data-i="createBot">Bot erstellen</button></div>
-          <p class="err" id="nb-err"></p>
-          <h4 class="muted" data-i="suggestions">Vorschläge</h4>
-          <div class="sugg" id="nb-sugg"></div>
-        </div>
+    <main class="main" id="main">
+      <!-- Chat -->
+      <section class="view chat-view" id="view-chat">
+        <div class="upd-toast" id="upd-toast" hidden><span id="upd-text"></span><button type="button" class="light-btn small" id="upd-btn" data-i="update">Aktualisieren</button><button type="button" class="promo-x" id="upd-x">×</button></div>
+        <div class="chat-scroll" id="chat-scroll"><ol class="msgs" id="msgs" aria-live="polite"></ol></div>
+        <form class="composer" id="composer" novalidate>
+          <button type="button" class="comp-plus" id="comp-plus" title="Mehr"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+          <textarea id="input" rows="1" maxlength="4000" placeholder="Nachricht an ApeX"></textarea>
+          <button type="button" class="comp-ic" id="comp-stop" title="Stopp"><svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg></button>
+          <button type="button" class="comp-ic" id="comp-voice" title="Sprachmodus"><svg viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg></button>
+          <button type="button" class="comp-ic" id="comp-mic" title="Diktieren"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+          <button type="submit" class="send" id="send" title="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        </form>
       </section>
+
+      <!-- Bot erstellen -->
+      <section class="view new-bot" id="view-new" hidden>
+        <div class="nb-col">
+          <div class="nb-face" id="nb-face"></div>
+          <div class="nb-colors" id="nb-colors"></div>
+          <div class="nb-shapes" id="nb-shapes"></div>
+          <label class="nb-field"><span><span data-i="name">Name</span><em>*</em></span><input id="nb-name" maxlength="60"></label>
+          <label class="nb-field"><span data-i="helpWith">Wobei soll dieser Bot helfen?</span><textarea id="nb-desc" rows="3" maxlength="400" placeholder="Reisen planen, Angebote vergleichen oder bei Alltagsaufgaben helfen." data-i-ph="helpPh"></textarea></label>
+          <label class="nb-model"><span data-i="model">Modell</span><select id="nb-model"></select></label>
+          <button type="button" class="light-btn" id="nb-create" data-i="createBot">Bot erstellen</button>
+          <p class="err" id="nb-err"></p>
+        </div>
+        <div class="nb-sugg-wrap"><h4 data-i="suggestions">Vorschläge</h4><div class="nb-sugg" id="nb-sugg"></div></div>
+      </section>
+
+      <!-- Module -->
+      <section class="view module" id="view-routines" hidden>
+        <div class="mod-head"><h1 data-i="routines">Routinen</h1><button type="button" class="light-btn small" id="rt-new" data-i="newRoutine">Neue Routine</button></div>
+        <form class="mod-card rt-form" id="rt-form" hidden>
+          <input id="rt-name" maxlength="60" placeholder="Name, z. B. Morgen-Update" data-i-ph="rtNamePh">
+          <textarea id="rt-prompt" rows="2" maxlength="2000" placeholder="Was soll der Bot jedes Mal tun?" data-i-ph="rtPromptPh"></textarea>
+          <div class="rt-row"><select id="rt-bot"></select><select id="rt-repeat"><option value="daily" data-i="daily">Täglich</option><option value="weekly" data-i="weekly">Wöchentlich</option><option value="once" data-i="once">Einmal</option></select><select id="rt-weekday" hidden></select><input id="rt-date" type="date" hidden><input id="rt-time" type="time" value="07:00"></div>
+          <div class="rt-row end"><button type="button" class="link" id="rt-cancel" data-i="cancel">Abbrechen</button><button type="submit" class="light-btn small" data-i="save">Speichern</button></div>
+        </form>
+        <div class="mod-list" id="rt-list"></div>
+      </section>
+      <section class="view module" id="view-tasks" hidden><div class="mod-head"><h1 data-i="tasks">Aufgaben</h1><button type="button" class="outline-btn small" id="tasks-stop" data-i="stopAll">Alles stoppen</button></div><div class="mod-list" id="tasks-list"></div><h3 class="mod-sub" data-i="activity">Aktivität</h3><ol class="act-log" id="act-log"></ol></section>
+      <section class="view module" id="view-connections" hidden><div class="mod-head"><h1 data-i="connections">Verbindungen &amp; Modelle</h1><button type="button" class="light-btn small" id="conn-add" data-i="ownAi">Eigene KI verbinden</button></div><div class="mod-list" id="conn-list"></div><p class="mod-note" data-i="connNote">ApeX ist dein Haupt-Bot und nutzt immer die ApeX-Modelle. Eigene Bots können eine eigene Verbindung nutzen.</p></section>
+      <section class="view module" id="view-access" hidden><div class="mod-head"><h1 data-i="access">Zugriff &amp; Rechte</h1></div><div class="mod-card" id="access-mode"></div><div class="perm-list" id="access-list"></div></section>
+      <section class="view module" id="view-usage" hidden><div class="mod-head"><h1 data-i="usage">Nutzung</h1></div><div class="mod-card" id="usage-card"></div></section>
+      <section class="view module" id="view-help" hidden><div class="mod-head"><h1 data-i="help">Hilfe</h1></div><div class="mod-card help" id="help-card"></div></section>
     </main>
 
+    <section class="full" id="full" hidden><aside class="full-left" id="full-left"></aside><div class="full-pane" id="full-pane"></div></section>
     <aside class="side" id="side" hidden>
-      <header class="side-head"><b data-i="botSettings">Bot-Einstellungen</b><button type="button" class="icon-btn" id="side-close" title="×">×</button></header>
+      <header class="side-head"><b data-i="botSettings">Bot-Einstellungen</b><button type="button" class="icon-btn" id="side-close">×</button></header>
       <div class="side-body">
-        <div class="av xl" id="bs-av"></div>
-        <p class="muted small center" id="bs-main-note" data-i="mainNote" hidden>ApeX ist dein Haupt-Bot. Er kann nicht gelöscht werden.</p>
-        <label class="field"><span data-i="name">Name</span><input id="bs-name" maxlength="60"></label>
-        <label class="field"><span data-i="title">Titel</span><input id="bs-title" maxlength="40"></label>
-        <label class="field"><span data-i="description">Beschreibung</span><textarea id="bs-desc" rows="3" maxlength="400"></textarea></label>
-        <label class="field"><span data-i="instructions">Anweisungen</span><textarea id="bs-instr" rows="6" maxlength="4000"></textarea></label>
-        <div class="field"><span data-i="chatColor">Chat-Farbe</span><div class="swatches" id="bs-colors"></div></div>
-        <button type="button" class="btn wide" id="bs-save" data-i="save">Speichern</button>
-        <button type="button" class="btn danger-ghost wide" id="bs-delete" data-i="deleteBot">Bot löschen</button>
+        <div class="side-face" id="bs-face"></div>
+        <p class="note" id="bs-main-note" data-i="mainNote" hidden>ApeX ist dein Haupt-Bot. Er kann nicht gelöscht werden.</p>
+        <div id="bs-edit">
+          <label class="nb-field"><span data-i="name">Name</span><input id="bs-name" maxlength="60"></label>
+          <label class="nb-field"><span data-i="helpWith">Wobei soll dieser Bot helfen?</span><textarea id="bs-desc" rows="3" maxlength="400"></textarea></label>
+          <label class="nb-field"><span data-i="instructions">Anweisungen</span><textarea id="bs-instr" rows="5" maxlength="4000"></textarea></label>
+          <label class="nb-model"><span data-i="model">Modell</span><select id="bs-model"></select></label>
+          <div class="nb-colors" id="bs-colors"></div>
+          <button type="button" class="light-btn wide" id="bs-save" data-i="save">Speichern</button>
+          <button type="button" class="danger-link" id="bs-delete" data-i="deleteBot">Bot löschen</button>
+        </div>
         <p class="err" id="bs-err"></p>
       </div>
     </aside>
   </div>
 
-  <!-- Konto-Menü (wie OpenBot-Server-Menü) -->
+  <!-- Konto-Menü -->
   <div class="popover" id="account-menu" hidden>
-    <div class="pm-card"><small class="muted" data-i="signedInAs">Verbunden als</small><b id="am-user">–</b></div>
-    <div class="pm-sec muted small" data-i="thisPc">Dieser PC</div>
-    <div class="pm-row"><span class="check">✓</span><span id="am-device">PC</span><span class="pm-state" id="am-online"></span></div>
-    <button type="button" class="pm-row" id="am-settings" data-i="settings">Einstellungen</button>
-    <button type="button" class="pm-row" id="am-web" data-i="openWeb">ApeX im Browser öffnen</button>
-    <button type="button" class="pm-row danger" id="am-unpair" data-i="unpair">PC entkoppeln</button>
+    <div class="pm-card"><span id="am-av"></span><div><b id="am-user">–</b><small id="am-plan"></small></div></div>
+    <div class="pm-sec" data-i="devices">Geräte</div>
+    <div id="am-devices"></div>
+    <button type="button" class="pm-row" id="am-server"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg><span data-i="addServer">Server hinzufügen</span></button>
+    <button type="button" class="pm-row" id="am-settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg><span data-i="settings">Einstellungen</span></button>
+    <button type="button" class="pm-row" data-web="/#apex-bot"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg><span data-i="openWeb">ApeX im Browser öffnen</span></button>
+    <button type="button" class="pm-row danger" id="am-logout"><svg viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg><span data-i="logout">Abmelden</span></button>
+  </div>
+  <div class="popover" id="filter-menu" hidden></div>
+  <div class="popover" id="plus-menu" hidden><button type="button" class="pm-row" id="pm-routine"><span data-i="newRoutine">Neue Routine</span></button><button type="button" class="pm-row" id="pm-stop"><span data-i="stopAll">Alles stoppen</span></button></div>
+
+  <!-- Modal: Server hinzufügen -->
+  <div class="modal-bg" id="server-modal" hidden>
+    <div class="modal server-modal" role="dialog" aria-modal="true">
+      <button type="button" class="modal-x" id="srv-x" aria-label="Schließen">×</button>
+      <img class="srv-logo" src="../assets/apex-192.png" alt="">
+      <h2 data-i="srvTitle">Neuer Server auf einem anderen Computer</h2>
+      <p class="srv-text" data-i="srvText">Führe diesen Befehl auf einem Linux-Computer oder VPS aus, der dir gehört. Er installiert ApeX Bot und verbindet den Server mit diesem Konto.</p>
+      <div class="code-box">
+        <div class="cb-head"><span class="chip">Shell</span><span class="cb-actions"><button type="button" class="cb-btn" id="srv-copy-agent" data-i="copyForAgent">Für KI-Agent kopieren</button><button type="button" class="cb-btn" id="srv-copy" data-i="copy">Kopieren</button></span></div>
+        <code id="srv-cmd">…</code>
+      </div>
+      <div class="srv-meta"><span id="srv-exp"></span><button type="button" class="link" id="srv-new" data-i="newCommand">Neuer Befehl</button></div>
+      <div class="srv-wait" id="srv-wait"><span class="spinner"></span><span id="srv-wait-text" data-i="srvWait">Warte, bis der Befehl auf deinem Server läuft…</span></div>
+      <button type="button" class="light-btn wide" id="srv-open" disabled data-i="openServer">Server öffnen</button>
+    </div>
   </div>
 
-  <!-- Filter -->
-  <div class="popover" id="filter-menu" hidden></div>
+  <!-- Modal: Eigene KI verbinden -->
+  <div class="modal-bg" id="key-modal" hidden>
+    <form class="modal key-modal" id="key-form" novalidate>
+      <button type="button" class="modal-x" id="key-x" aria-label="Schließen">×</button>
+      <h2 data-i="ownAi">Eigene KI verbinden</h2>
+      <p class="srv-text" data-i="keyText">Dein API-Schlüssel wird geprüft und nur verschlüsselt gespeichert. Er wird nie angezeigt oder weitergegeben.</p>
+      <div class="prov-grid" id="prov-grid"></div>
+      <input id="key-label" maxlength="40" placeholder="Bezeichnung (optional)" data-i-ph="keyLabel">
+      <input id="key-base" placeholder="https://… /v1" hidden>
+      <input id="key-model" placeholder="Modell, z. B. claude-sonnet-4-5" data-i-ph="keyModel" hidden>
+      <input id="key-secret" type="password" autocomplete="off" placeholder="API-Schlüssel" data-i-ph="keySecret">
+      <select id="key-use"><option value="all" data-i="useAll">Für Chat und Bots</option><option value="bot" data-i="useBot">Nur für ApeX Bot</option></select>
+      <p class="err" id="key-err"></p>
+      <button type="submit" class="light-btn wide" id="key-save" data-i="connect">Verbinden</button>
+      <button type="button" class="link" id="key-skip" data-i="skip">Überspringen</button>
+    </form>
+  </div>
 
-  <!-- Einstellungen (Vollbild wie OpenBot) -->
+  <!-- Einstellungen mit Suche -->
   <section class="settings" id="settings" hidden>
     <nav class="set-nav">
-      <h2 data-i="yourSettings">Deine Einstellungen</h2>
-      <button type="button" class="set-link active" data-sec="general" data-i="general">Allgemein</button>
-      <button type="button" class="set-link" data-sec="pc" data-i="pcSafety">PC &amp; Sicherheit</button>
-      <small class="muted set-group" data-i="account">Konto</small>
-      <button type="button" class="set-link" data-sec="account" data-i="profile">Profil &amp; Kopplung</button>
-      <small class="muted set-group" data-i="thisComputer">Dieser Computer</small>
-      <button type="button" class="set-link" data-sec="about" data-i="about">Info &amp; Updates</button>
+      <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="set-search" type="search" placeholder="Einstellungen durchsuchen" data-i-ph="searchSettings"></label>
+      <div id="set-links"></div>
     </nav>
-    <div class="set-main">
-      <button type="button" class="icon-btn set-close" id="set-close" title="×">×</button>
-      <div class="set-sec" data-sec="general">
-        <h1 data-i="general">Allgemein</h1>
-        <div class="set-card">
-          <div class="set-row"><div><b data-i="language">Sprache</b><small data-i="languageHint">Sprache von Menüs und Knöpfen in ApeX.</small></div>
-            <select id="set-lang"><option value="de">Deutsch</option><option value="en">English</option></select></div>
-          <div class="set-row"><div><b data-i="sendShortcut">Senden</b><small data-i="sendHint">Enter sendet, Umschalt+Enter macht eine neue Zeile.</small></div><span class="muted">Enter</span></div>
-        </div>
-      </div>
-      <div class="set-sec" data-sec="pc" hidden>
-        <h1 data-i="pcSafety">PC &amp; Sicherheit</h1>
-        <div class="set-card">
-          <div class="set-row"><div><b data-i="permission">Berechtigung</b><small data-i="permissionHint">Was ApeX auf diesem PC darf. Der Not-Aus geht immer.</small></div>
-            <select id="set-perm"><option value="workspace" data-i="permWs">Nur Bildschirmfoto</option><option value="ask" data-i="permAsk">Vor jeder Aktion fragen</option><option value="full" data-i="permFull">Voller Zugriff</option></select></div>
-          <div class="set-row"><div><b data-i="preview">Bildschirm-Vorschau</b><small data-i="previewHint">Zeigt deinen Bildschirm in ApeX (nur ansehen). Aus, bis du es einschaltest.</small></div><label class="switch"><input type="checkbox" id="set-preview"><span></span></label></div>
-          <div class="set-row"><div><b data-i="stopAll">Not-Aus</b><small data-i="stopHint">Esc während der Steuerung oder jederzeit Strg+Umschalt+Esc.</small></div><button type="button" class="btn danger small" id="set-stop" data-i="stopNow">Jetzt stoppen</button></div>
-        </div>
-      </div>
-      <div class="set-sec" data-sec="account" hidden>
-        <h1 data-i="profile">Profil &amp; Kopplung</h1>
-        <div class="set-card">
-          <div class="set-row"><div><b data-i="signedInAs">Verbunden als</b><small id="set-user">–</small></div></div>
-          <div class="set-row"><div><b data-i="thisPc">Dieser PC</b><small id="set-device">–</small></div><span class="pm-state" id="set-online"></span></div>
-          <div class="set-row"><div><b data-i="unpair">PC entkoppeln</b><small data-i="unpairHint">Der Schlüssel dieses PCs wird bei ApeX ungültig. Danach kann ApeX ihn nicht mehr erreichen.</small></div><button type="button" class="btn danger small" id="set-unpair" data-i="unpair">PC entkoppeln</button></div>
-        </div>
-      </div>
-      <div class="set-sec" data-sec="about" hidden>
-        <h1 data-i="about">Info &amp; Updates</h1>
-        <div class="set-card">
-          <div class="set-row"><div><b>ApeX Desktop</b><small id="set-version">–</small></div><button type="button" class="btn ghost small" id="set-updates" data-i="checkUpdates">Nach Updates suchen</button></div>
-        </div>
-      </div>
-    </div>
+    <div class="set-main"><button type="button" class="icon-btn set-close" id="set-close">×</button><div id="set-body"></div></div>
   </section>
 
   <div class="toast" id="toast" role="status" hidden></div>
+  <script src="faces.js"></script>
+  <script src="i18n.js"></script>
+  <script src="i18n-more.js"></script>
+  <script src="i18n-more2.js"></script>
   <script src="app.js"></script>
+  <script src="app3.js"></script>
 </body>
 </html>

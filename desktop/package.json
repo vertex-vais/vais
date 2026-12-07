@@ -1,8 +1,8 @@
 {
   "name": "apex-desktop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
-  "description": "ApeX Desktop – Begleiter-App für Windows, Linux und Mac",
+  "description": "ApeX Bot – KI-Agenten für Windows, Linux und Mac",
   "author": "ApeX",
   "homepage": "https://apex-vertex.onrender.com",
   "desktopName": "ApeX.desktop",
@@ -23,7 +23,8 @@
     "dist:linux:arm64": "node scripts/minify-app.mjs && electron-builder --config electron-builder.config.cjs --linux AppImage deb --publish never --arm64 -c.linux.artifactName='ApeX-${version}-linux-arm64.${ext}'"
   },
   "dependencies": {
-    "@nut-tree-fork/nut-js": "^4.2.6"
+    "@nut-tree-fork/nut-js": "^4.2.6",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@eslint/js": "^9.17.0",
@@ -36,7 +37,7 @@
   },
   "build": {
     "appId": "app.apex.desktop",
-    "productName": "ApeX",
+    "productName": "ApeX Bot",
     "files": [
       "src/**",
       "renderer/**",
@@ -45,26 +46,28 @@
     ],
     "mac": {
       "category": "public.app-category.productivity",
-      "icon": "assets/apex.png",
+      "icon": "assets/icon.icns",
       "artifactName": "ApeX-${version}-${arch}.${ext}"
     },
     "win": {
-      "icon": "assets/apex.png",
+      "icon": "assets/icon.ico",
       "artifactName": "ApeX-Setup-${version}.${ext}"
     },
     "nsis": {
       "artifactName": "ApeX-Setup-${version}.${ext}",
-      "shortcutName": "ApeX",
-      "uninstallDisplayName": "ApeX"
+      "shortcutName": "ApeX Bot",
+      "uninstallDisplayName": "ApeX Bot",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
     },
     "linux": {
-      "icon": "assets/apex.png",
+      "icon": "assets/icons",
       "category": "Utility",
-      "synopsis": "ApeX auf deinem Computer",
+      "synopsis": "ApeX Bot auf deinem Computer",
       "artifactName": "ApeX-${version}-${os}.${ext}",
       "desktop": {
         "entry": {
-          "Name": "ApeX",
+          "Name": "ApeX Bot",
           "Comment": "Du schreibst vom Handy, ApeX arbeitet auf dem PC",
           "StartupWMClass": "ApeX"
         }
@@ -88,6 +91,12 @@
       "enableEmbeddedAsarIntegrityValidation": true,
       "onlyLoadAppFromAsar": true,
       "enableCookieEncryption": true
-    }
+    },
+    "publish": [
+      {
+        "provider": "generic",
+        "url": "https://apex-vertex.onrender.com/api/desktop/update/${channel}"
+      }
+    ]
   }
 }

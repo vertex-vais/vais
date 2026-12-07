@@ -2,15 +2,11 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'">
 <link rel="stylesheet" href="pill.css">
 </head>
 <body>
-  <div id="pill" class="pill" aria-live="polite">
-    <span id="spin" class="spin" hidden></span>
-    <span id="emoji"></span>
-    <span id="task"></span>
-  </div>
+  <script src="faces.js"></script>
   <script src="pill.js"></script>
 </body>
 </html>
