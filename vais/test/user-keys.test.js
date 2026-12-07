@@ -159,7 +159,10 @@ test('OpenAI-Key: Test gegen api.openai.com, Standard-Modell in der Liste, zähl
   assert.equal(out.key.provider, 'openai');
   assert.equal(out.key.useFor, 'bot');
   assert.ok(!JSON.stringify(out).includes(KEY));
-  const listed = await uk.runWithUserKeys(USER, () => models.listModels());
+  // „Nur Bot“-Schlüssel: gilt für ApeX Bot, nicht für den Web-Chat
+  const chat = await uk.runWithUserKeys(USER, () => models.listModels());
+  assert.ok(!chat.some((m) => m.id === 'openai:gpt-4o-mini' && m.own), 'Bot-Schlüssel nicht im Web-Chat');
+  const listed = await uk.runWithUserKeys(USER, () => models.listModels(), { scope: 'bot' });
   assert.ok(listed.some((m) => m.id === 'openai:gpt-4o-mini' && m.own), 'gpt-4o-mini als eigenes Modell');
   const ranked = models.rankModels('agent', listed);
   assert.equal(ranked[0].id, 'openai:gpt-4o-mini');

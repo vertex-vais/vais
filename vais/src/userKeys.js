@@ -170,11 +170,11 @@ async function plainKeysOf(userId) {
   const id = Number(userId);
   const hit = plainByUser.get(id);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit;
-  const rows = await all('SELECT id, provider, label, secret, base_url, model_name FROM user_api_keys WHERE user_id = ? AND enabled = 1 AND admin_disabled = 0 ORDER BY id', id);
+  const rows = await all('SELECT id, provider, label, secret, base_url, model_name, use_for FROM user_api_keys WHERE user_id = ? AND enabled = 1 AND admin_disabled = 0 ORDER BY id', id);
   const keys = [];
   for (const r of rows) {
     const key = decryptSecret(r.secret);
-    if (key && USER_PROVIDERS[r.provider]) keys.push({ id: Number(r.id), provider: r.provider, key, label: r.label, baseUrl: r.base_url || null, model: r.model_name || null });
+    if (key && USER_PROVIDERS[r.provider]) keys.push({ id: Number(r.id), provider: r.provider, key, label: r.label, baseUrl: r.base_url || null, model: r.model_name || null, useFor: r.use_for === 'chat' || r.use_for === 'bot' ? r.use_for : 'all' });
   }
   const pref = await get('SELECT direct FROM user_key_prefs WHERE user_id = ?', id).catch(() => null);
   const entry = { at: Date.now(), keys, direct: wantsDirect(pref) };
@@ -184,11 +184,18 @@ async function plainKeysOf(userId) {
 }
 
 // Kontext für eine Anfrage. ownOnly = keine ApeX-Schlüssel als Ersatz (z. B. wenn die Credits leer sind).
-export async function contextFor(userId) {
+// scope: 'chat' (Webseite, Telegram …) oder 'bot' (ApeX Bot auf dem PC). Schlüssel mit use_for gelten nur dort.
+export function keyFitsScope(k, scope = 'chat') {
+  const use = k?.useFor === 'chat' || k?.useFor === 'bot' ? k.useFor : 'all';
+  return use === 'all' || use === scope;
+}
+export async function contextFor(userId, { scope = 'chat' } = {}) {
   const entry = userId ? await plainKeysOf(userId).catch(() => ({ keys: [], direct: true })) : { keys: [], direct: false };
   // direct / „Nur API“: gespeicherte Antworten nicht ausliefern. Gilt nur mit mindestens einem eigenen Chat-Schlüssel.
-  const keys = entry.keys.filter((k) => !USER_PROVIDERS[k.provider]?.extra); // Cursor-Key nur für den Programmier-Agenten
-  return { userId: Number(userId) || null, keys, direct: !!entry.direct && keys.length > 0, usedOwn: false, usedPlatform: false, usedPool: false, ownOnly: false };
+  const usable = entry.keys.filter((k) => !USER_PROVIDERS[k.provider]?.extra); // Cursor-Key nur für den Programmier-Agenten
+  const keys = usable.filter((k) => keyFitsScope(k, scope));
+  const otherScope = usable.length - keys.length; // Schlüssel, die nur für den anderen Bereich freigegeben sind
+  return { userId: Number(userId) || null, scope, keys, otherScope, direct: !!entry.direct && keys.length > 0, usedOwn: false, usedPlatform: false, usedPool: false, ownOnly: false };
 }
 export const currentKeyContext = () => userKeyStore.getStore() ?? null;
 // Eigener Cursor-Key des Nutzers (für seinen Programmier-Agenten, auf seine eigenen Kosten)
@@ -204,8 +211,8 @@ export function withUserKeys(req, res, next) {
   contextFor(req.user.id).then((ctx) => userKeyStore.run(ctx, () => next()), () => next());
 }
 // Für Arbeit nach der HTTP-Antwort (z. B. ApeX-Bot-Warteschlange)
-export async function runWithUserKeys(userId, fn) {
-  const ctx = await contextFor(userId);
+export async function runWithUserKeys(userId, fn, { scope = 'chat' } = {}) {
+  const ctx = await contextFor(userId, { scope });
   return userKeyStore.run(ctx, fn);
 }
 
