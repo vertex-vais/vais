@@ -724,6 +724,59 @@ function paintLabel(card, side) {
   }
 }
 
+// [[react:❤️]] aus Antworten machen: Zeichen weg, Emoji an der Nutzer-Nachricht
+const REACT_ALLOWED = ['👍', '❤️', '😂', '😮', '🎉', '🔥', '👀', '✅', '🙏', '💯', '🤔', '👏', '👋'];
+const REACT_TOKEN_RE = /\[\[\s*react\s*:\s*([^\]\s]{1,8})\s*\]\]/gi;
+function reactNorm(s) { return String(s ?? '').replace(/\uFE0F/g, ''); }
+function allowedReact(raw) { const n = reactNorm(raw); return REACT_ALLOWED.find((r) => reactNorm(r) === n) ?? null; }
+function isPartialReactToken(tail) {
+  const str = String(tail ?? '');
+  if (str === '[') return true;
+  const m = str.match(/^\[\[(\s*)(.*)$/i);
+  if (!m) return false;
+  const rest = m[2];
+  if (rest.includes(']')) return false;
+  if (!rest || /^r(?:e(?:a(?:c(?:t)?)?)?)?$/i.test(rest)) return true;
+  const em = rest.match(/^react(\s*)(.*)$/i);
+  if (!em) return false;
+  if (!em[2]) return true;
+  if (em[2][0] !== ':') return false;
+  const emoji = em[2].slice(1);
+  return emoji.length <= 8 && !emoji.includes(']');
+}
+function partialReactTail(text) {
+  const str = String(text ?? '');
+  const max = Math.min(str.length, 32);
+  for (let i = max; i >= 1; i--) {
+    if (isPartialReactToken(str.slice(-i))) return str.slice(-i);
+  }
+  return '';
+}
+function splitReactText(text, { streaming = false } = {}) {
+  const found = [];
+  let cleaned = String(text ?? '').replace(REACT_TOKEN_RE, (_, emoji) => {
+    const ok = allowedReact(emoji);
+    if (ok) found.push(ok);
+    return '';
+  });
+  if (streaming) {
+    const hold = partialReactTail(cleaned);
+    if (hold) cleaned = cleaned.slice(0, cleaned.length - hold.length);
+  }
+  return { reaction: found[0] ?? null, text: cleaned.replace(/^[ \t]+|[ \t]+$/g, '') };
+}
+function settleAnswerReact(a, turnIndex) {
+  if (!a || typeof a.text !== 'string') return;
+  const split = splitReactText(a.text, { streaming: a.status === 'streaming' });
+  if (split.reaction && !a.reaction) a.reaction = split.reaction;
+  if (a.status !== 'streaming' && split.text !== a.text) a.text = split.text;
+  if (turnIndex !== undefined) paintReactions(turnIndex);
+}
+function visibleAnswerText(a) {
+  if (!a || typeof a.text !== 'string') return a?.text ?? '';
+  return splitReactText(a.text, { streaming: a.status === 'streaming' }).text;
+}
+
 // Emoji-Reaktion von ApeX an deiner Nachricht (wie im Messenger)
 function paintReactions(turnIndex) {
   const node = el.thread.querySelector(`.turn[data-index="${turnIndex}"]`);
@@ -756,6 +809,8 @@ function updateCard(turnIndex, side) {
   const a = chat.turns[turnIndex].answers[side];
   const card = cardEl(turnIndex, side);
   if (!card) return;
+  settleAnswerReact(a, turnIndex);
+  const shown = visibleAnswerText(a);
   const isLast = turnIndex === chat.turns.length - 1;
   card.classList.toggle('typing-live', a.status === 'streaming' && !!a.text);
   paintLabel(card, side);
@@ -783,7 +838,7 @@ function updateCard(turnIndex, side) {
     $('.card-body', card).before(sumNote);
   } else if (!a.summarized) sumNote?.remove();
   const body = $('.card-body', card);
-  const part = websitePart(a.text);
+  const part = websitePart(shown);
   renderBuild(card, a, part);
   renderThinking(card, a);
   renderSteps(card, a);
@@ -813,11 +868,11 @@ function updateCard(turnIndex, side) {
       ? `<p class="gen"><span class="gen-dots"></span><span class="shimmer">${part?.slides ? t('Erstellt Folien …', 'Creating slides …') : part ? t('Baut …', 'Building …') : t('Generiert …', 'Generating …')}</span>${a.startedAt ? ` <small data-since="${a.startedAt}"></small>` : ''}</p>`
       : '';
     const err = a.status === 'error' ? '<p class="card-error"></p>' : '';
-    body.innerHTML = `${part?.before.trim() ? markdown(part.before) : (!part && a.text ? markdown(a.text) : '')}${chip}${part?.after.trim() ? markdown(part.after) : ''}${gen}${err}`;
+    body.innerHTML = `${part?.before.trim() ? markdown(part.before) : (!part && a.text ? markdown(shown) : '')}${chip}${part?.after.trim() ? markdown(part.after) : ''}${gen}${err}`;
     if (err) $('.card-error', body).textContent = a.error;
     tickTimers();
   } else if (a.status === 'error') {
-    body.innerHTML = `${a.text ? markdown(a.text) : ''}<p class="card-error"></p>${isLast ? `<button class="retry" data-act="regen">${t('Erneut versuchen', 'Try again')}</button>` : ''}`;
+    body.innerHTML = `${a.text ? markdown(shown) : ''}<p class="card-error"></p>${isLast ? `<button class="retry" data-act="regen">${t('Erneut versuchen', 'Try again')}</button>` : ''}`;
     $('.card-error', body).textContent = a.error;
   } else if (!a.text && a.reaction && a.status === 'done') {
     body.innerHTML = `<p class="react-only">${t('Hat mit', 'Reacted with')} <span>${escapeHtml(a.reaction)}</span> ${t('reagiert', '')}</p>`;
@@ -827,7 +882,7 @@ function updateCard(turnIndex, side) {
       ? `<p class="card-error" style="color:var(--muted)">${t('Gestoppt.', 'Stopped.')}</p>`
       : '';
   } else {
-    body.innerHTML = markdown(a.text);
+    body.innerHTML = markdown(shown);
     // Turbo: kurze Frage → blitzschnelles Modell; auf Wunsch genauer mit dem stärksten Modell
     if (a.status === 'done' && isLast && ['quick', 'general'].includes(a.auto?.kind) && !a.boosted && !a.faq && !a.cached) {
       body.insertAdjacentHTML('beforeend', `<button type="button" class="boost-btn" data-act="boost">🚀 ${t('Genauer mit stärkerem Modell', 'More detail with a stronger model')}</button>`);
@@ -1096,6 +1151,12 @@ async function runSide(turnIndex, side, { fresh = false, boost = false } = {}) {
           scheduleUpdate(turnIndex, side);
         }
         if (msg.wait && !a.waitMs) a.waitMs = msg.wait;
+        if (msg.setText !== undefined) {
+          flushText(a);
+          a.text = String(msg.setText ?? '');
+          settleAnswerReact(a, turnIndex);
+          scheduleUpdate(turnIndex, side);
+        }
         if (msg.t) {
           if (a.thinkStart && !a.thinkMs) a.thinkMs = Date.now() - a.thinkStart;
           if (!a.waitMs && a.startedAt) a.waitMs = Date.now() - a.startedAt;
@@ -1121,6 +1182,7 @@ async function runSide(turnIndex, side, { fresh = false, boost = false } = {}) {
       }
     }
     if (finished) await drainText(a); else flushText(a);
+    settleAnswerReact(a, turnIndex);
     if (!finished) throw new Error(t('Die Verbindung wurde unterbrochen.', 'The connection was interrupted.'));
     const got = a.text || a.images?.length || a.reaction;
     a.status = got ? 'done' : 'error';
@@ -1735,7 +1797,7 @@ el.thread.addEventListener('click', async (e) => {
     openPreview(turnIndex, side, act === 'code' ? 'code' : 'view');
   } else if (act === 'expand') {
     $('#expand-title').textContent = labelFor(state.chat, side);
-    $('#expand-body').innerHTML = a.text ? markdown(a.text) : '';
+    $('#expand-body').innerHTML = visibleAnswerText(a) ? markdown(visibleAnswerText(a)) : '';
     for (const src of a.images ?? []) $('#expand-body').append(Object.assign(document.createElement('img'), { src, className: 'att-full', alt: '' }));
     enhance($('#expand-body'));
     $('#expand').hidden = false;
@@ -2521,7 +2583,7 @@ function refreshPreview() {
   if ($('#preview').hidden) return;
   const a = previewAnswer();
   if (!a) return closePreview();
-  const part = websitePart(a.text);
+  const part = websitePart(visibleAnswerText(a) || a.text);
   const ready = !!part?.done;
   document.querySelectorAll('[data-ptab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.ptab === pv.tab)));
 

@@ -11,18 +11,12 @@ import { searchWeb, readPage } from './search.js';
 import { classifyTask, runBuildTask } from './agentloop.js';
 import { scrubAnswer, scrubThoughts } from './secrecy.js';
 import { weather as weatherLookup, weatherText, convertUnits, convertCurrency, qrDataUrl } from './localtools.js';
+import { REACTIONS, REACT_TAG, splitReaction, hasReactToken, consumeReactStream, fallbackReactText } from './reactions.js';
+export { REACTIONS, splitReaction } from './reactions.js';
 
 const MAX_STEPS = 8;
 
-// Emoji-Reaktionen auf die Nachricht des Nutzers
-export const REACTIONS = ['👍', '❤️', '😂', '😮', '🎉', '🔥', '👀', '✅', '🙏', '💯', '🤔', '👏', '👋'];
-const REACT_TAG = /^\s*\[\[\s*react\s*:\s*([^\]\s]{1,8})\s*\]\]\s*/i;
-export function splitReaction(text) {
-  const m = String(text ?? '').match(REACT_TAG);
-  if (!m) return { reaction: null, text: String(text ?? '') };
-  const emoji = REACTIONS.find((r) => r.replace(/\uFE0F/g, '') === m[1].replace(/\uFE0F/g, '')) ?? null;
-  return { reaction: emoji, text: String(text).slice(m[0].length) };
-}
+// Emoji-Reaktionen: siehe reactions.js
 // Kurze Bestätigungen wie „ok“ oder „danke“ beantwortet ApeX nur mit einem Emoji – ohne Modell, spart das Limit
 const ACK = {
   '❤️': ['danke', 'dankeschön', 'dankesehr', 'vielen', 'dank', 'thx', 'thanks', 'thank', 'ty', 'merci', 'lieb', 'nett',
@@ -294,7 +288,8 @@ function systemPrompt(personal = {}) {
     'Diagramme: Wenn Zahlen als Diagramm helfen (Vergleiche, Entwicklungen, Anteile), füge einen Block ```chart mit JSON ein, z. B. {"type":"bar","title":"Einwohner (Mio.)","unit":"Mio.","labels":["Berlin","Hamburg"],"series":[{"name":"2024","data":[3.8,1.9]}]}. type ist bar, line (für Verläufe) oder pie (Anteile, nur eine Reihe). Höchstens 8 Reihen und 40 Werte. Die App zeichnet das Diagramm selbst.',
     'Python: Für Rechnungen, Statistik oder Simulationen kannst du Python-Code in einem ```python-Block schreiben – der Nutzer kann ihn mit „▶ Ausführen“ direkt im Browser laufen lassen (Pyodide; numpy, pandas, matplotlib gehen, kein Internet, keine Dateien). Gib Ergebnisse mit print() aus.',
     'Wenn der Nutzer Bilder angehängt hat, bekommst du eine Beschreibung davon als [Bild …]. Nutze sie, als hättest du das Bild selbst gesehen.',
-    `Emoji-Reaktion (wie im Messenger): NUR wenn die Nachricht des Nutzers gar keine Antwort braucht – z. B. Dank („danke“, „vielen Dank“), Lob („du bist der Beste“), „ok“, „passt“, „haha“, „gute Nacht“ –, antwortest du ausschließlich mit [[react:EMOJI]] und KEINEM Text (❤️ bei Dank und Lob, 😂 bei Witzen, 👍 bei ok, 👋 bei Abschied, 🔥 bei „krass“). Erlaubt: ${REACTIONS.join(' ')}. Begrüßungen („hi“, „hallo“, „hey“, „moin“, „guten Morgen“) beantwortest du IMMER mit einem kurzen, freundlichen Text (z. B. Gegengruß und wobei du helfen kannst) – nie nur mit einem Emoji. Bei allen anderen Nachrichten (Fragen, Aufgaben, Erzählungen) reagierst du NICHT mit einem Emoji, sondern antwortest normal mit Text.`,
+    `Emoji-Reaktion (wie im Messenger): Bei Dank, Lob, „ok“, „passt“, „haha“ oder einem Abschied darfst du zusätzlich [[react:EMOJI]] setzen (❤️ bei Dank und Lob, 😂 bei Witzen, 👍 bei ok, 👋 bei Abschied, 🔥 bei „krass“). Erlaubt: ${REACTIONS.join(' ')}. Schreibe IMMER auch einen kurzen, normalen Satz dazu – niemals nur das Zeichen [[react:…]]. Begrüßungen („hi“, „hallo“, „hey“, „moin“, „guten Morgen“) beantwortest du IMMER mit einem kurzen, freundlichen Text (z. B. Gegengruß und wobei du helfen kannst) – nie nur mit einem Emoji. Bei Fragen, Aufgaben und Erzählungen reagierst du nicht mit einem Emoji, sondern antwortest nur mit Text.`,
+    'Tippfehler, Slang und fehlende Buchstaben verstehst du mit (z. B. „gud“ = „gut“, „vlt“ = „vielleicht“, „bitte“ kleingeschrieben). Du erschließt die wahrscheinlichste Bedeutung und antwortest ganz normal darauf. Nur wenn du wirklich unsicher bist, sagst du kurz deine Vermutung („Meinst du …?“) und fragst nach. Du antwortest nie wörtlich-seltsam auf den Tippfehler und belehrst nicht über Rechtschreibung, außer der Nutzer fragt danach.',
     ...(personal.memoryOn ? [
       'Du hast ein Gedächtnis: Erzählt der Nutzer etwas Dauerhaftes über sich (Name, Alter, Hobbys, Schule/Beruf, Vorlieben, Projekte, wie er angesprochen werden will) oder bittet er dich, dir etwas zu merken, speichere es mit remember – kurz, in der dritten Person (z. B. „Heißt Leeam, mag Grok“). Speichere nichts Sensibles (Passwörter, Gesundheit, Adressen) und nichts Vorübergehendes.',
       personal.memories?.length ? `Was du über den Nutzer weißt:\n${personal.memories.map((m) => `- ${m.text}`).join('\n')}\nNutze das natürlich, ohne es ständig zu erwähnen.` : 'Du weißt noch nichts über den Nutzer.',
@@ -879,15 +874,18 @@ export async function runAgent({ messages, signal, onStep, onText, onReasoning =
   const agentTools = [...TOOLS, ...(personal.memoryOn && onRemember ? [REMEMBER_TOOL] : []), ...(onReminder ? [REMINDER_TOOL] : []), ...(ledger ? LEDGER_TOOLS : [])];
 
   // Am Ende: wurde eine Webseite geprüft, aber nicht mitgeschickt, hängen wir die geprüfte Fassung an
-  const finish = (content) => {
-    const split = splitReaction(content);
-    // Emoji nur, wenn es die ganze Antwort ist (z. B. ❤️ auf „danke“) – sonst gar keins
-    if (split.reaction && !split.text.trim() && !ctx.lastHtml) { onReact(split.reaction); return undefined; }
-    // nur ein nicht erlaubtes Emoji (z. B. [[react:🦄]]) → 👍 statt „keine Antwort“
-    if (!split.text.trim() && REACT_TAG.test(String(content ?? '')) && !ctx.lastHtml) { onReact('👍'); return undefined; }
+  const finish = (content, { alreadyStreamed = false } = {}) => {
+    const raw = String(content ?? '');
+    const split = splitReaction(raw);
+    if (split.reaction) onReact(split.reaction);
+    else if (!split.text.trim() && hasReactToken(raw) && !ctx.lastHtml) onReact('👍');
     // Geheimhaltung: keine internen Werkzeug-/Modell-Namen, keine Rückfragen-Kästen
-    let text = scrubAnswer(split.text || t('Ich konnte leider keine Antwort finden.', 'Sorry, I could not find an answer.'), { en: lang() !== 'de', sources: !!ctx.hasSources });
+    let text = split.text;
+    if (!text.trim() && !ctx.lastHtml) text = fallbackReactText(split.reaction || '👍', lang() === 'de');
+    text = scrubAnswer(text || t('Ich konnte leider keine Antwort finden.', 'Sorry, I could not find an answer.'), { en: lang() !== 'de', sources: !!ctx.hasSources });
     if (ctx.lastHtml && !hasHtmlBlock(text) && /<\/html>/i.test(ctx.lastHtml)) text += `\n\n\`\`\`html\n${ctx.lastHtml.trim()}\n\`\`\``;
+    // Beim Streamen ist der bereinigte Text schon raus – nur nachliefern, wenn sonst nichts da wäre
+    if (alreadyStreamed && split.text.trim()) return undefined;
     return emitText(text, onText, signal);
   };
 
@@ -985,6 +983,12 @@ export async function runAgent({ messages, signal, onStep, onText, onReasoning =
         work.calls = (work.calls ?? 0) + 1;
         const stallMs = useTools ? 0 : (current.id === model.id ? (quick ? 8_000 : 18_000) : 12_000);
         let streamed = '';
+        let hold = '';
+        const onDelta = quick && !useTools ? (chunk) => {
+          const next = consumeReactStream(hold + chunk);
+          hold = next.hold;
+          if (next.flush) { streamed += next.flush; onText(next.flush); }
+        } : undefined;
         const msg = await complete({
           model: current.id,
           messages: convo,
@@ -992,10 +996,18 @@ export async function runAgent({ messages, signal, onStep, onText, onReasoning =
           stallMs,
           timeoutMs: useTools ? 55_000 : 90_000,
           reasoningEffort: quick && !useTools && /gpt-oss/.test(current.id) ? 'low' : undefined,
-          onDelta: quick && !useTools ? (chunk) => { streamed += chunk; onText(chunk); } : undefined,
+          onDelta,
           ...extra,
         });
-        if (streamed && !msg.tool_calls?.length) msg.streamed = true;
+        if (hold) {
+          const tail = consumeReactStream(hold);
+          if (tail.flush) { streamed += tail.flush; onText(tail.flush); }
+          else if (tail.hold) { streamed += tail.hold; onText(tail.hold); }
+        }
+        if (streamed && !msg.tool_calls?.length) {
+          msg.streamed = true;
+          if (!msg.content) msg.content = streamed;
+        }
         held = false;
         return msg;
       } catch (err) {
@@ -1052,12 +1064,12 @@ export async function runAgent({ messages, signal, onStep, onText, onReasoning =
     }
     if (!calls.length) {
       // Leere Antwort (kommt bei manchen Modellen auf ganz kurze Nachrichten vor) → einmal nachfragen statt „keine Antwort“
-      if (msg.streamed) return undefined;
+      if (msg.streamed) return finish(msg.content, { alreadyStreamed: true });
       if (isEmptyAnswer(msg.content) && !ctx.lastHtml && !emptyRetried) {
         emptyRetried = true;
         convo.push({ role: 'user', content: '(Deine letzte Antwort war leer. Antworte jetzt direkt mit einem kurzen, passenden Text – ohne Werkzeuge.)' });
         const again = await ask();
-        if (again.streamed) return undefined;
+        if (again.streamed) return finish(again.content, { alreadyStreamed: true });
         return finish(again.content);
       }
       return finish(msg.content);
@@ -1089,7 +1101,7 @@ export async function runAgent({ messages, signal, onStep, onText, onReasoning =
   // Zu viele Schritte: mit dem bisher Gesammelten antworten
   convo.push({ role: 'user', content: 'Beantworte jetzt meine Frage mit den gesammelten Informationen, ohne weitere Werkzeuge.' });
   const final = await ask();
-  if (final.streamed) return undefined;
+  if (final.streamed) return finish(final.content, { alreadyStreamed: true });
   return finish(final.content);
 }
 
