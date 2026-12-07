@@ -75,6 +75,8 @@ app.use('/api', (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   // ApeX Desktop (Kopplung): kommt aus der App, ohne Cookie – geschützt durch Code + geheime Abhol-ID
   if (req.path === '/desktop/pair/start' || req.path === '/desktop/pair/poll') return next();
+  // App-Anmeldung (E-Mail + Passwort/Code) und Server-Befehl (--claim): ohne Cookie, geschützt durch Passwort bzw. Einmal-Code
+  if (['/desktop/login', '/desktop/login/code/start', '/desktop/login/code', '/desktop/claim'].includes(req.path) && !req.headers.cookie) return next();
   // Desktop-App mit Geräte-Schlüssel im Header (kein Cookie → kein CSRF möglich)
   if (req.path.startsWith('/desktop/') && /^Bearer\s+apxd_/i.test(String(req.headers.authorization ?? '')) && !req.headers.cookie) return next();
   // Herkunft prüfen: Origin, sonst Referer. Fehlt beides, kommt die Anfrage nicht aus einem Browser auf ApeX
@@ -89,11 +91,26 @@ app.use('/api', (req, res, next) => {
 // Antworten mit Bildern brauchen mehr Platz; alles andere bleibt klein
 const smallJson = express.json({ limit: '50kb' });
 const bigJson = express.json({ limit: '10mb' });
-app.use((req, res, next) => (req.path === '/api/chat/stream' ? bigJson : smallJson)(req, res, next));
+const fileJson = express.json({ limit: '1mb' });
+const importJson = express.json({ limit: '30mb' });
+app.use((req, res, next) => (req.path === '/api/chat/stream' ? bigJson
+  : req.path === '/api/desktop/import' ? importJson
+    : /^\/api\/desktop\/bots\/\d+\/files$/.test(req.path) ? fileJson : smallJson)(req, res, next));
+// Von Bots veröffentlichte Websites (abgeschottet, 30 Tage)
+{
+  const { sitesRouter } = await import('./src/desktopServer.js');
+  app.use('/s', sitesRouter);
+}
 
 app.use('/api/auth', auth);
 app.use('/api/share', share);
 const { reports } = await import('./src/reports.js');
+// Einladungslink (?ref=…): Code 30 Tage als Cookie merken, beim Registrieren gutschreiben
+app.use((req, res, next) => {
+  const ref = typeof req.query?.ref === 'string' && /^[\w-]{6,16}$/.test(req.query.ref) ? req.query.ref : null;
+  if (ref && req.method === 'GET') res.cookie('apx_ref', ref, { maxAge: 30 * 86400_000, sameSite: 'lax', httpOnly: true, secure: process.env.COOKIE_SECURE === 'true', path: '/' });
+  next();
+});
 app.use('/api/report', reports);
 const { clientLog } = await import('./src/stability.js');
 app.use('/api/log', clientLog);

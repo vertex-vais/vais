@@ -131,7 +131,7 @@
           <header class="ab-card ab-hero">
             <img class="ab-avatar" src="/icons/apex-192-v3.png" width="72" height="72" alt="">
             <div class="ab-hero-copy">
-              <p class="prem-badge"><span data-en="From the Plus plan">Ab dem Plus-Plan</span></p>
+              <p class="prem-badge"><span data-en="Free · all features included">Kostenlos · alle Funktionen frei</span></p>
               <h1 class="board-title" data-en="ApeX Bot">ApeX Bot</h1>
               <p class="ab-hero-status" id="ab-hero-status" data-en="No PC connected yet.">Noch kein PC verbunden.</p>
               <p class="board-sub" data-en="You chat from your phone, ApeX works on the PC. You see what happens, you approve actions, and you can stop everything at any time.">Du schreibst vom Handy, ApeX arbeitet auf dem PC. Du siehst, was passiert, gibst Aktionen frei und kannst jederzeit stoppen.</p>
@@ -143,6 +143,7 @@
             <button type="button" class="ab-tab" data-ab="download" data-en="Download">Download</button>
             <button type="button" class="ab-tab" data-ab="pair" data-en="Connect PC">PC verbinden</button>
             <button type="button" class="ab-tab" data-ab="chat" data-en="Chat">Chat</button>
+            <button type="button" class="ab-tab" data-ab="remote" data-en="Remote control">Fernsteuerung</button>
           </nav>
 
           <article class="ab-card" id="ab-howto" data-ab-panel="info">
@@ -158,6 +159,7 @@
 
           <article class="ab-card" id="ab-download" data-ab-panel="download">
             <h2 data-en="Download">Download</h2>
+            <p class="ab-lead"><b data-en="Free – all features included.">Kostenlos – alle Funktionen frei.</b></p>
             <p class="ab-lead" data-en="Windows first (recommended). Linux (one command, Raspberry Pi too) and Mac are available too.">Zuerst Windows (empfohlen). Linux (ein Befehl, auch Raspberry Pi) und Mac gibt es zusätzlich.</p>
             <div class="ab-downloads" id="ab-downloads"></div>
                         <p class="ab-hint" data-en="Windows may warn (“Windows protected your PC” / SmartScreen). That’s normal for a new app. Click “More info”, check that it is ApeX, then “Run anyway”. After install, allow the firewall if asked.">Windows warnt oft („Windows hat den PC geschützt“ / SmartScreen). Das ist bei einer neuen App normal. Auf „Weitere Informationen“, prüfen dass es ApeX ist, dann „Trotzdem ausführen“. Nach der Installation die Firewall zulassen, falls Windows fragt.</p>
@@ -197,6 +199,12 @@
                 <ul id="ab-bots" class="ab-bots" aria-label="Bots"></ul>
               </aside>
               <div class="ab-chatpane">
+                <header class="ab-mhead">
+                  <button type="button" class="ab-fab" id="ab-back" aria-label="Zurück" data-en-aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                  <button type="button" class="ab-hpill" id="ab-hpill"><span class="ab-hface" id="ab-hface"></span><span class="ab-htext"><b id="ab-hname">ApeX</b><small data-en="Main chat">Haupt-Chat</small></span></button>
+                  <button type="button" class="ab-fab" id="ab-more" aria-label="Mehr" data-en-aria-label="More" aria-expanded="false">…</button>
+                </header>
+                <div class="ab-moremenu" id="ab-moremenu">
                 <div class="ab-toolbar">
                   <span class="ab-chat-title" id="ab-chat-title">ApeX</span>
                   <select class="input" id="ab-device" aria-label="PC"></select>
@@ -207,6 +215,7 @@
                   <button type="button" class="btn ghost-btn small" data-ab-q="continue" data-en="Continue">Weiter</button>
                   <button type="button" class="btn ghost-btn small danger" data-ab-q="cancel" data-en="Cancel">Abbrechen</button>
                   <button type="button" class="btn ghost-btn small" id="ab-botedit" hidden data-en="Edit bot">Bot bearbeiten</button>
+                </div>
                 </div>
                 <form id="ab-botedit-form" class="ab-newbot" hidden novalidate>
                   <input class="input" id="ab-be-name" maxlength="60" aria-label="Name">
@@ -223,12 +232,53 @@
                 </div>
                 <div id="ab-approvals" class="ab-approvals"></div>
                 <ol id="ab-log" class="ab-log" aria-live="polite"></ol>
+                <div class="ab-plusmenu" id="ab-plusmenu" hidden>
+                  <button type="button" data-ab-add="file"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M20 11.5l-8 8a5 5 0 01-7-7l8.5-8.5a3.3 3.3 0 014.7 4.7L9.7 17.2a1.7 1.7 0 01-2.4-2.4L15 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span data-en="Files">Dateien</span></button>
+                  <button type="button" data-ab-add="photo"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9" cy="10" r="2" fill="currentColor"/><path d="M4 18l5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span data-en="Photos">Fotos</span></button>
+                  <button type="button" data-ab-add="camera"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span data-en="Camera">Kamera</span></button>
+                  <hr>
+                  <div class="ab-ctx"><svg viewBox="0 0 36 36" width="22" height="22" aria-hidden="true"><circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" stroke-opacity=".25" stroke-width="4"/><circle id="ab-ctx-ring" cx="18" cy="18" r="15" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 94.25" transform="rotate(-90 18 18)"/></svg><span data-en="Context">Kontext</span><b id="ab-ctx-pct">0 %</b></div>
+                </div>
+                <input type="file" id="ab-file" hidden>
+                <input type="file" id="ab-photo" accept="image/*" hidden>
+                <input type="file" id="ab-camera" accept="image/*" capture="environment" hidden>
+                <div class="ab-attach" id="ab-attach" hidden></div>
                 <form id="ab-chat-form" class="ab-composer" novalidate>
-                  <textarea class="input" id="ab-text" rows="1" maxlength="4000" placeholder="Nachricht an ApeX" data-en-placeholder="Message ApeX"></textarea>
-                  <button class="ab-send" type="submit" aria-label="Senden" data-en-aria-label="Send">↑</button>
+                  <button type="button" class="ab-cplus" id="ab-plus" aria-label="Hinzufügen" data-en-aria-label="Add" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+                  <textarea class="input" id="ab-text" rows="1" maxlength="4000" placeholder="ApeX fragen" data-en-placeholder="Ask ApeX"></textarea>
+                  <button type="button" class="ab-mic" id="ab-mic" aria-label="Diktieren" data-en-aria-label="Dictate"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>
+                  <button class="ab-send" id="ab-send" type="submit" aria-label="Senden" data-en-aria-label="Send"><svg class="i-send" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg><svg class="i-stop" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor"/></svg></button>
                 </form>
               </div>
             </div>
+          </article>
+
+          <article class="ab-card ab-remote" id="ab-remote" data-ab-panel="remote">
+            <div class="ab-rhead">
+              <h2 data-en="Remote control">Fernsteuerung</h2>
+              <span class="ab-soon" data-en="Controlling from the browser: coming soon">Steuern vom Browser: kommt bald</span>
+            </div>
+            <p class="muted" data-en="Watch your PC live here (view only). The preview must be switched on on the PC: Settings → Remote control. A clear indicator shows on the PC while it streams.">Sieh deinen PC hier live (nur ansehen). Die Vorschau muss am PC eingeschaltet sein: Einstellungen → Fernsteuerung. Am PC leuchtet ein Hinweis, solange gestreamt wird.</p>
+            <div class="ab-rrow">
+              <label for="ab-rdev" data-en="PC">PC</label>
+              <select id="ab-rdev"></select>
+              <span id="ab-rstate" class="ab-online"></span>
+            </div>
+            <div class="ab-rview">
+              <img id="ab-rprev" class="ab-preview" alt="" hidden>
+              <p id="ab-roff" class="muted" data-en="No live view. Switch on the screen preview on the PC.">Keine Live-Ansicht. Schalte die Bildschirm-Vorschau am PC ein.</p>
+            </div>
+            <h3 data-en="Who may control remotely">Wer darf fernsteuern</h3>
+            <div class="ab-rrow">
+              <select id="ab-rwho" aria-label="Wer darf fernsteuern" data-en-aria-label="Who may control remotely">
+                <option value="me" data-en="Only me">Nur ich</option>
+                <option value="admins" data-en="Admins">Admins</option>
+                <option value="all" data-en="All members">Alle Mitglieder</option>
+                <option value="nobody" data-en="Nobody">Niemand</option>
+              </select>
+            </div>
+            <label class="ab-rcheck"><input type="checkbox" id="ab-rask"> <span data-en="Ask on the PC before every session">Vor jeder Sitzung am PC fragen</span></label>
+            <p class="msg" id="ab-rmsg" role="status"></p>
           </article>
 
           <article class="ab-card ab-safety" id="ab-safety" data-ab-panel="safety">

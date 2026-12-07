@@ -3,9 +3,17 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 30, date: '2026-12-07',
+    items: [
+      ['🎉', t('ApeX Bot ist kostenlos', 'ApeX Bot is free'), t('Alle Funktionen der Desktop-App sind ab sofort frei – ohne Abo.', 'All desktop app features are now free – no subscription.')],
+      ['💬', t('Neuer Bot-Chat', 'New bot chat'), t('Schritte zum Aufklappen, „Denkt nach…“ mit Vorschau, Dateien, Fotos und Kamera über „+“ und Diktieren per Mikrofon.', 'Expandable steps, “Thinking…” with a preview, files, photos and camera via “+”, and dictation by microphone.')],
+      ['⚙️', t('Mehr Einstellungen', 'More settings'), t('Nutzung, Persönlichkeit, Standardwerte, Gedächtnis, Websites, Rollen, Protokoll, Speicher und Übertragung als ZIP – ohne Schlüssel.', 'Usage, personality, defaults, memory, websites, roles, log, storage and transfer as ZIP – without keys.')],
+    ],
+  },
+  {
     id: 29, date: '2026-12-07',
     items: [
-      { icon: '❤️', title: t('Reaktionen im Chat', 'Chat reactions'), text: t('Ein Herz oder Daumen erscheint an deiner Nachricht – nicht mehr als merkwürdiger Text. ApeX versteht auch Tippfehler wie „gud“.', 'A heart or thumbs-up appears on your message instead of odd text. ApeX also understands typos like “gud”.') },
+      ['❤️', t('Reaktionen im Chat', 'Chat reactions'), t('Ein Herz oder Daumen erscheint an deiner Nachricht – nicht mehr als merkwürdiger Text. ApeX versteht auch Tippfehler wie „gud“.', 'A heart or thumbs-up appears on your message instead of odd text. ApeX also understands typos like “gud”.')],
     ],
   },
   {

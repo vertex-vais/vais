@@ -2,7 +2,6 @@
 // Der Plan steht in users.plan und kann im Admin-Bereich gesetzt werden
 // (optional mit Enddatum users.plan_until). Nach Ablauf gilt wieder Free.
 // Free = 2 Keys, Plus = 5, Pro = 10, Ultra = 20. Cursor-Keys zählen nicht.
-import { isAdmin } from './config.js';
 
 export const PLAN_IDS = ['free', 'plus', 'pro', 'ultra'];
 export const PLAN_LABELS = { free: 'Free', plus: 'Plus', pro: 'Pro', ultra: 'Ultra' };
@@ -58,10 +57,9 @@ export function planOf(user, now = Date.now()) {
 }
 
 // ApeX Bot (Desktop): Plus und höher, Admins immer.
-export function canUseApexBot(user, now = Date.now()) {
-  if (!user) return false;
-  if (isAdmin(user)) return true;
-  return planOf(user, now) !== 'free';
+// Seit 0.4 ist ApeX Bot kostenlos: jedes angemeldete Konto darf ihn nutzen.
+export function canUseApexBot(user) {
+  return !!user;
 }
 
 export function planPublic(user, now = Date.now()) {

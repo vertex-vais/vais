@@ -1,0 +1,27 @@
+/* ApeX Bot – Design-Tokens (dunkel). Eine Quelle für Farben, Abstände, Radien, Bewegung. */
+@font-face { font-family: 'Inter'; src: url('fonts/InterVariable.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+:root {
+  --canvas: #1b1b1b;       /* Hintergrund erster Start */
+  --app: #101010;          /* Rahmen, Icon-Leiste */
+  --list: #141414;         /* Liste */
+  --panel: #1c1c1c;        /* Chat-Fläche */
+  --raise: #242424;        /* Karten, Bot-Blasen */
+  --raise-2: #2c2c2c;
+  --line: #2a2a2a;         /* feine Linien */
+  --line-2: #363636;
+  --text: #ececec;
+  --text-2: #b9b9b9;
+  --muted: #8a8a8a;
+  --faint: #5c5c5c;
+  --white: #f1f1f1;
+  --ink: #111111;
+  --blue: #3b82f6;
+  --blue-2: #2563eb;
+  --danger: #e5484d;
+  --ok: #46a758;
+  --r-xs: 6px; --r-sm: 8px; --r: 12px; --r-lg: 16px; --r-xl: 20px; --pill: 999px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s8: 32px;
+  --fast: .14s cubic-bezier(.2,.7,.2,1); --med: .24s cubic-bezier(.2,.7,.2,1);
+  --sans: 'Inter', 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --mono: 'Cascadia Code', 'SF Mono', Menlo, Consolas, monospace;
+}

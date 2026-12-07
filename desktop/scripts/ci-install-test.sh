@@ -21,7 +21,7 @@ su pi -c "cat /install.sh | APEX_LOCAL_DIR=/art APEX_ORIGIN=http://127.0.0.1:1 b
 if [ -z "$FLAG" ]; then
   dpkg -s apex | grep -E '^(Package|Version|Architecture):'
   test -x /usr/bin/apex
-  file -L /opt/ApeX/apex | cut -c1-110
+  for d in "/opt/ApeX Bot" /opt/ApeX; do [ -e "$d/apex" ] && file -L "$d/apex" | cut -c1-110; done
 else
   test -x /home/pi/.local/share/apex/ApeX.AppImage
 fi

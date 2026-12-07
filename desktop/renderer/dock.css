@@ -1,0 +1,29 @@
+html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font: 13px/1.4 system-ui, sans-serif; color: #eee; user-select: none; }
+.wrap { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 8px; }
+.edge-right .wrap { right: 0; flex-direction: row-reverse; } .edge-left .wrap { left: 0; }
+.dock { display: flex; flex-direction: column; gap: calc(8px * var(--k)); padding: calc(8px * var(--k)) calc(6px * var(--k)); background: rgba(28, 28, 28, .94); border: 1px solid rgba(255, 255, 255, .1); border-radius: calc(18px * var(--k)); transition: transform .25s ease; cursor: grab; }
+.edge-right.hidden .dock { transform: translateX(calc(100% - 4px)); } .edge-left.hidden .dock { transform: translateX(calc(-100% + 4px)); }
+.strip { position: absolute; top: 20%; bottom: 20%; width: 4px; border-radius: 4px; background: rgba(255, 255, 255, .25); display: none; }
+.edge-right .strip { right: 0; } .edge-left .strip { left: 0; }
+.hidden.with-strip .strip { display: block; }
+.strip.wave { background: linear-gradient(180deg, #3b82f6, #a855f7, #ec4899, #3b82f6); background-size: 100% 300%; animation: wave 1.6s linear infinite; }
+@keyframes wave { to { background-position: 0 300%; } }
+.dock button { width: calc(36px * var(--k)); height: calc(36px * var(--k)); border-radius: 50%; border: 0; background: none; padding: 0; cursor: pointer; display: grid; place-items: center; position: relative; }
+.dock button:hover { background: rgba(255, 255, 255, .08); }
+.dock button svg { width: calc(30px * var(--k)); height: calc(30px * var(--k)); }
+.dock .plus { color: #ddd; font-size: calc(20px * var(--k)); background: rgba(255, 255, 255, .06); }
+.dock .spin { position: absolute; inset: -2px; border-radius: 50%; border: 2px solid transparent; border-top-color: #3b82f6; animation: s 1s linear infinite; }
+.dock .dot { position: absolute; top: 0; right: 0; width: 9px; height: 9px; border-radius: 50%; background: #3b82f6; border: 2px solid #1c1c1c; }
+@keyframes s { to { transform: rotate(360deg); } }
+.bubbles { display: flex; flex-direction: column; gap: 6px; max-width: 140px; }
+.bubble { background: #262626; border: 1px solid rgba(255, 255, 255, .1); border-radius: 12px; padding: 6px 9px; font-size: 12px; max-height: 54px; overflow: hidden; animation: in .3s ease; cursor: pointer; }
+@keyframes in { from { opacity: 0; transform: translateY(4px); } }
+.quick { width: 300px; height: 400px; background: #1c1c1c; border: 1px solid rgba(255, 255, 255, .12); border-radius: 16px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
+.q-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.q-head b { flex: 1; } .q-head button { background: none; border: 0; color: #aaa; cursor: pointer; font-size: 16px; }
+.q-msgs { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.q-msgs .m { max-width: 85%; padding: 6px 10px; border-radius: 12px; background: #2a2a2a; white-space: pre-wrap; word-break: break-word; }
+.q-msgs .m.u { align-self: flex-end; }
+.q-form { display: flex; gap: 6px; padding: 8px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.q-form input { flex: 1; background: #262626; border: 1px solid rgba(255, 255, 255, .1); border-radius: 999px; color: #eee; padding: 7px 12px; outline: none; }
+.q-form button { width: 32px; height: 32px; border-radius: 50%; border: 0; background: #fff; color: #111; cursor: pointer; font-weight: 700; }

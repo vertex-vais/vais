@@ -139,12 +139,13 @@ export async function deviceForToken(token) {
 
 function assertApexBot(user) {
   if (!canUseApexBot(user)) {
-    throw new HttpError(403, t('ApeX Bot gibt es ab dem Plus-Plan. Admins sehen den Bereich immer.', 'ApeX Bot is available from the Plus plan. Admins always see the section.'));
+    throw new HttpError(403, t('Bitte melde dich bei ApeX an.', 'Please sign in to ApeX.'));
   }
 }
 
 async function ownDevice(user, idRaw, device) {
-  if (device) return device;
+  // Server-Wechsel in der App: anderes Gerät desselben Kontos (sonst das eigene)
+  if (device && (idRaw == null || idRaw === '' || Number(idRaw) === Number(device.id))) return device;
   const id = Number(idRaw);
   const row = Number.isInteger(id)
     ? await get('SELECT * FROM desktop_devices WHERE id = ? AND user_id = ? AND revoked_at IS NULL', id, user.id)
@@ -223,8 +224,11 @@ export const FALLBACK_RELEASE = 'desktop-v0.3.0';
 export const FALLBACK_VERSION = FALLBACK_RELEASE.replace('desktop-v', '');
 const assetUrl = (name) => `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/${name}`;
 const fb = (name) => ({ ok: true, url: assetUrl(name), name, version: FALLBACK_RELEASE });
+// Windows ist vorne: 0.4.0 erscheint zuerst nur für Windows, Linux bleibt bis dahin auf FALLBACK_RELEASE.
+export const FALLBACK_WIN_RELEASE = 'desktop-v0.4.0';
+const WIN_VERSION = FALLBACK_WIN_RELEASE.replace('desktop-v', '');
 const FALLBACK_DOWNLOADS = {
-  windows: fb(`ApeX-Setup-${FALLBACK_VERSION}.exe`),
+  windows: { ok: true, url: `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_WIN_RELEASE}/ApeX-Setup-${WIN_VERSION}.exe`, name: `ApeX-Setup-${WIN_VERSION}.exe`, version: FALLBACK_WIN_RELEASE },
   mac: { ok: true, url: 'https://github.com/vertex-vais/vais/releases/download/desktop-v0.1.0/ApeX-0.1.0-arm64.dmg', name: 'ApeX-0.1.0-arm64.dmg', version: 'desktop-v0.1.0' },
   linux: fb(`ApeX-${FALLBACK_VERSION}-linux-x64.AppImage`),
   linuxDeb: fb(`ApeX-${FALLBACK_VERSION}-linux-x64.deb`),
@@ -287,6 +291,29 @@ desktop.use((req, res, next) => {
 
 desktop.get('/downloads', wrap(async (_req, res) => {
   res.json(await listDesktopDownloads());
+}));
+
+// Auto-Update (electron-updater, generischer Anbieter): latest*.yml und Installer kommen von GitHub-Releases (desktop-v*).
+// stable = nur normale Releases, beta = auch Vorabversionen. Antwort ist eine Weiterleitung zur Datei auf GitHub.
+let updCache = { at: 0, list: null };
+desktop.get('/update/:channel/:file', wrap(async (req, res) => {
+  const channel = req.params.channel === 'beta' ? 'beta' : 'stable';
+  let file = String(req.params.file);
+  if (!/^[\w.\-]{3,120}$/.test(file)) throw new HttpError(400, 'bad file');
+  file = file.replace(/^beta(-linux(-arm64)?)?\.yml$/, (_m, l) => `latest${l || ''}.yml`);
+  if (Date.now() - updCache.at > 5 * 60 * 1000 || !updCache.list) {
+    try {
+      const r = await fetch(GH_RELEASES, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'apex-desktop' }, signal: AbortSignal.timeout(8000) });
+      if (r.ok) updCache = { at: Date.now(), list: await r.json() };
+    } catch { /* alter Stand */ }
+  }
+  for (const rel of Array.isArray(updCache.list) ? updCache.list : []) {
+    if (!/^desktop-v/.test(String(rel.tag_name)) || rel.draft || (rel.prerelease && channel !== 'beta')) continue;
+    const a = (rel.assets ?? []).find((x) => x.name === file);
+    if (a?.browser_download_url) return res.redirect(302, a.browser_download_url);
+    if (/\.yml$/.test(file)) break; // neueste passende Version hat keine Update-Datei → kein Update
+  }
+  throw new HttpError(404, t('Kein Update gefunden.', 'No update found.'));
 }));
 
 desktop.post('/pair/start', wrap(async (req, res) => {
@@ -361,13 +388,25 @@ const botAccess = wrap(async (req, res, next) => {
 
 export const MAIN_BOT = Object.freeze({
   id: 0, name: 'ApeX', title: 'Haupt-Bot', description: 'Dein ApeX – arbeitet auf deinem PC, wenn du es erlaubst.',
-  instructions: '', color: '#2563eb', main: true,
+  instructions: '', color: '#2563eb', main: true, face: 0,
 });
+const cleanFace = (v) => Math.max(0, Math.min(13, Number(v) || 0));
+// Modell eines eigenen Bots: „apex“ oder eine eigene Verbindung des Kontos (own:<id>)
+async function cleanModel(userId, v) {
+  const m = String(v ?? 'apex');
+  if (/^apex(:(fast|strong|code|vision|think|long))?$/.test(m)) return m;
+  if (/^local:(opencode|gemini|claude|codex|qwen|ollama):[\w.\-/:@]{1,160}$/.test(m)) return m;
+  const own = m.match(/^own:(\d+)(:[\w.\-/:]{1,120})?$/);
+  if (!own) return 'apex';
+  const row = await get("SELECT id FROM user_api_keys WHERE id = ? AND user_id = ? AND enabled = 1 AND provider != 'cursor'", Number(own[1]), userId);
+  return row ? `own:${Number(row.id)}${own[2] || ''}` : 'apex';
+}
 const cleanColor = (v) => (/^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : null);
 function publicBot(r) {
   return {
     id: Number(r.id), name: r.name, title: r.title || '', description: r.description || '',
     instructions: r.instructions || '', color: r.color || '#6366f1', main: false,
+    model: r.model || 'apex', face: Number(r.face) || 0,
     created: Number(r.created_at), updated: Number(r.updated_at),
   };
 }
@@ -390,14 +429,32 @@ desktop.get('/bots', botAccess, wrap(async (req, res) => {
 desktop.post('/bots', botAccess, wrap(async (req, res) => {
   limit(`bots:${req.user.id}`, 30, 60 * 60 * 1000);
   const n = Number((await get('SELECT COUNT(*) n FROM apex_bots WHERE user_id = ? AND deleted_at IS NULL', req.user.id))?.n ?? 0);
-  if (n >= MAX_BOTS) throw new HttpError(400, t(`Höchstens ${MAX_BOTS} eigene Bots.`, `At most ${MAX_BOTS} own bots.`));
+  const { serverPrefs } = await import('./desktopServer.js');
+  const cap = Math.min(MAX_BOTS, Number((await serverPrefs(req.user.id).catch(() => ({}))).botsMax) || MAX_BOTS);
+  if (n >= cap) throw new HttpError(400, t(`Höchstens ${cap} eigene Bots.`, `At most ${cap} own bots.`));
   const name = cleanName(req.body?.name);
   if (!name || name === 'PC') throw new HttpError(400, t('Bitte gib dem Bot einen Namen.', 'Please give the bot a name.'));
   const now = Date.now();
-  await run('INSERT INTO apex_bots (user_id, name, title, description, instructions, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  await run('INSERT INTO apex_bots (user_id, name, title, description, instructions, color, created_at, updated_at, model, face) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     req.user.id, name, cleanText(req.body?.title, 40), cleanText(req.body?.description, 400), cleanText(req.body?.instructions, 4000),
-    cleanColor(req.body?.color) || BOT_COLORS[n % BOT_COLORS.length], now, now);
+    cleanColor(req.body?.color) || BOT_COLORS[n % BOT_COLORS.length], now, now, await cleanModel(req.user.id, req.body?.model ?? (await (await import('./desktopMore.js')).botPrefs(req.user.id, -1)).defaultModel), cleanFace(req.body?.face));
   const row = await get('SELECT * FROM apex_bots WHERE user_id = ? ORDER BY id DESC', req.user.id);
+  // Standardwerte für neue Bots (Servereinstellungen): Zugriff und Ersatzmodelle
+  {
+    const sp = await serverPrefs(req.user.id).catch(() => ({}));
+    const init = {};
+    if (sp.defaultAccess && sp.defaultAccess !== 'full') init.access = sp.defaultAccess;
+    if (sp.defaultFallbacks?.length) { init.fallbacks = sp.defaultFallbacks; init.fallbackMode = 'auto'; }
+    if (Object.keys(init).length) await run('INSERT INTO apex_bot_prefs (user_id, bot_id, prefs) VALUES (?, ?, ?) ON CONFLICT(user_id, bot_id) DO NOTHING', req.user.id, Number(row.id), JSON.stringify(init));
+  }
+  // Erste Nachricht des neuen Bots: Frage-Karte „Womit fangen wir an?“ (aus Name und Aufgabe)
+  const dev = req.device ?? await get('SELECT * FROM desktop_devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY last_seen DESC', req.user.id);
+  if (dev) {
+    const { startOptions } = await import('./desktopPlus.js');
+    const q = startOptions(row.name, row.description || row.instructions);
+    await run('INSERT INTO desktop_messages (device_id, user_id, role, text, kind, meta, created_at, bot_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      dev.id, req.user.id, 'assistant', q.intro, 'question', JSON.stringify(q), Date.now(), Number(row.id));
+  }
   res.json({ bot: publicBot(row) });
 }));
 
@@ -414,6 +471,10 @@ desktop.patch('/bots/:id', botAccess, wrap(async (req, res) => {
     b.instructions !== undefined ? cleanText(b.instructions, 4000) : bot.instructions,
     (b.color !== undefined && cleanColor(b.color)) || bot.color,
     Date.now(), id, req.user.id);
+  if (b.model !== undefined || b.face !== undefined) {
+    await run('UPDATE apex_bots SET model = ?, face = ? WHERE id = ? AND user_id = ?',
+      b.model !== undefined ? await cleanModel(req.user.id, b.model) : bot.model, b.face !== undefined ? cleanFace(b.face) : bot.face, id, req.user.id);
+  }
   res.json({ bot: await botFor(req.user.id, id) });
 }));
 
@@ -473,6 +534,7 @@ function publicDevice(r) {
     preview: !!Number(r.preview_enabled),
     permission: r.permission || 'ask',
     platform: r.platform || null,
+    kind: r.kind || 'pc',
   };
 }
 
@@ -574,6 +636,13 @@ desktop.post('/messages', botAccess, wrap(async (req, res) => {
   const out = await enqueueBotMessage({ user: req.user, device: d, text, bot });
   res.json(out);
 }));
+
+const { registerDesktopPlus } = await import('./desktopPlus.js');
+registerDesktopPlus(desktop, { botAccess, botUser, limit, cleanName, sendToDevice, deviceOnline, publicDeviceRow: publicDevice });
+const { registerDesktopMore } = await import('./desktopMore.js');
+registerDesktopMore(desktop, { botAccess, limit });
+const { registerDesktopServer } = await import('./desktopServer.js');
+registerDesktopServer(desktop, { botAccess, limit });
 
 desktop.use(errorHandler);
 

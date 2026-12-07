@@ -218,8 +218,14 @@ write_launcher() { # $1 = Zieldatei, $2 = deb | appimage, $3 = Programm (AppImag
   {
     printf '#!/bin/sh\n# ApeX-Starter – von install.sh angelegt\nKIND=%s\nAPP=%s\n' "'$kind'" "'$app'"
     cat <<'LAUNCHER'
+# .deb liegt je nach Version unter /opt/ApeX oder /opt/ApeX Bot
+if [ "$KIND" = deb ]; then
+  for d in "/opt/ApeX Bot" /opt/ApeX; do
+    if [ -x "$d/apex" ]; then APP="$d/apex"; break; fi
+  done
+fi
 sandbox_ok() {
-  if [ "$KIND" = deb ] && [ -u /opt/ApeX/chrome-sandbox ]; then return 0; fi
+  if [ "$KIND" = deb ] && [ -u "$(dirname "$APP")/chrome-sandbox" ]; then return 0; fi
   if [ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns ] && [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ]; then
     [ "$KIND" = deb ] && [ -e /etc/apparmor.d/apex ] && return 0
     return 1

@@ -112,7 +112,8 @@ test('Chat pro Bot: eigener Verlauf; App kann sich selbst entkoppeln (Schlüssel
 
   let st = await app(`/api/desktop/state?botId=${bot.id}`);
   assert.equal(st.status, 200);
-  assert.deepEqual(st.data.messages, []);
+  // Neuer Bot beginnt mit seiner Frage-Karte („Womit fangen wir an?“), sonst nichts
+  assert.deepEqual(st.data.messages.map((m) => m.kind), ['question']);
   assert.deepEqual(st.data.working, []);
   assert.equal(st.data.botId, bot.id);
 
