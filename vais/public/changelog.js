@@ -3,6 +3,12 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 29, date: '2026-12-07',
+    items: [
+      { icon: '❤️', title: t('Reaktionen im Chat', 'Chat reactions'), text: t('Ein Herz oder Daumen erscheint an deiner Nachricht – nicht mehr als merkwürdiger Text. ApeX versteht auch Tippfehler wie „gud“.', 'A heart or thumbs-up appears on your message instead of odd text. ApeX also understands typos like “gud”.') },
+    ],
+  },
+  {
     id: 28, date: '2026-12-02',
     items: [
       ['🤖', t('ApeX Desktop 0.3.0: neu gebaut', 'ApeX Desktop 0.3.0: rebuilt'), t('Die Desktop-App ist jetzt ein richtiges Fenster: links deine Bots, in der Mitte der Chat direkt in der App, rechts die Bot-Einstellungen. Eigene Bots anlegen (ApeX bleibt der Haupt-Bot), drei Punkte zeigen, wenn ein Bot arbeitet, und der PC lässt sich in der App und hier entkoppeln.', 'The desktop app is now a proper window: your bots on the left, chat right inside the app in the middle, bot settings on the right. Create your own bots (ApeX stays the main bot), three dots show when a bot is working, and you can unpair the PC in the app and here.')],

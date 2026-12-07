@@ -49,18 +49,20 @@ test('Reaktion 👋 ist erlaubt; nur-Emoji-Antworten zählen nicht als leer', ()
   assert.equal(isEmptyAnswer(null), true);
 });
 
-test('„Hi“ → Modell antwortet nur mit 👋: Reaktion statt „Ich konnte leider keine Antwort finden.“', async () => {
+test('„Hi“ → Modell antwortet nur mit 👋: Reaktion plus kurzer Text, nie „keine Antwort finden“', async () => {
   replies = ['[[react:👋]]'];
   const r = await agent('Hi');
   assert.equal(r.reaction, '👋');
-  assert.doesNotMatch(r.out, /keine Antwort finden/);
+  assert.match(r.out, /Bis dann/);
+  assert.doesNotMatch(r.out, /keine Antwort finden|\[\[react:/);
 });
 
-test('Nur ein unbekanntes Emoji → 👍 statt „keine Antwort“', async () => {
+test('Nur ein unbekanntes Emoji → 👍 und kurzer Text statt „keine Antwort“', async () => {
   replies = ['[[react:🦄]]'];
   const r = await agent('Hi');
   assert.equal(r.reaction, '👍');
-  assert.doesNotMatch(r.out, /keine Antwort finden/);
+  assert.ok(r.out.trim());
+  assert.doesNotMatch(r.out, /keine Antwort finden|\[\[react:/);
 });
 
 test('Leere Antwort vom Modell → Agent X fragt einmal nach und liefert Text', async () => {
@@ -78,4 +80,15 @@ test('Anweisung: Begrüßungen bekommen Text, nicht nur ein Emoji', async () => 
   asked.length = 0;
   await agent('Hallo');
   assert.match(asked[0].messages[0].content, /Begrüßungen[^\n]*IMMER mit einem kurzen, freundlichen Text/);
+});
+
+test('Anweisung: Tippfehler verstehen und nie nur [[react:…]]', async () => {
+  replies = ['Freut mich!'];
+  asked.length = 0;
+  await agent('Du bist gud');
+  const sys = asked[0].messages[0].content;
+  assert.match(sys, /gud/);
+  assert.match(sys, /Meinst du/);
+  assert.match(sys, /IMMER auch einen kurzen, normalen Satz/);
+  assert.doesNotMatch(sys, /ausschließlich mit \[\[react/);
 });

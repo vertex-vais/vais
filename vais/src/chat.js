@@ -17,6 +17,7 @@ import { get, run, all, purgeChats, getSetting, logEvent } from './db.js';
 import { t, lang } from './i18n.js';
 import { currentUser, HttpError, wrap, errorHandler } from './auth.js';
 import { runAgent, quickReaction, isQuick } from './agent.js';
+import { splitReaction, fallbackReactText } from './reactions.js';
 import { detectInstant, instantAnswer } from './localtools.js';
 import { launchJob, jobsFor } from './jobs.js';
 import { classifyTask } from './agentloop.js';
@@ -770,8 +771,24 @@ chat.post('/stream', wrap(async (req, res) => {
       // Websuche: zusätzlich Links aus der Antwort als Quellen sammeln
       if (!webResults && (row.modality === 'web' || /#search$/.test(model))) onSources(sourcesFromText(text));
     }
-    // Emoji-Reaktion nur, wenn sie die ganze Antwort ist – mit Text keine Reaktion
-    if (reaction && text.trim()) { reaction = null; out(`${JSON.stringify({ react: '' })}\n`); }
+    // [[react:…]] aus dem Text ziehen (auch wenn es durchs Streaming durchgerutscht ist).
+    // Kurze Bestätigungen ohne Modell (quickReaction) bleiben nur ein Emoji und kosten nichts.
+    {
+      const split = splitReaction(text);
+      const stripped = split.text !== text;
+      if (split.reaction && !reaction) {
+        reaction = split.reaction;
+        out(`${JSON.stringify({ react: reaction })}\n`);
+      }
+      if (stripped) {
+        text = split.text;
+        out(`${JSON.stringify({ setText: text })}\n`);
+      }
+      if (stripped && reaction && !text.trim()) {
+        text = fallbackReactText(reaction, lang() === 'de');
+        out(`${JSON.stringify({ t: text })}\n`);
+      }
+    }
     const got = text || images.length || reaction;
     if (!got) await giveBack();
     else if (charged) {
