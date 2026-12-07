@@ -289,6 +289,37 @@ auth.post('/reset', wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ── Für die Desktop-App (ApeX Bot): Anmelden ohne Browser-Sitzung ──
+// Gibt die Nutzer-ID zurück (oder wirft). Gleiche Sperre bei Fehlversuchen wie im Web.
+export async function verifyLogin(emailRaw, password) {
+  const email = normEmail(emailRaw);
+  if (tooManyFails(email)) throw lockedError();
+  const user = await get('SELECT id, password_hash, verified FROM users WHERE email = ?', email);
+  const ok = user && user.password_hash && typeof password === 'string' && (await checkPassword(password, user.password_hash));
+  if (!ok) {
+    noteFail(email);
+    throw new HttpError(401, t('E-Mail oder Passwort ist falsch.', 'Email or password is incorrect.'));
+  }
+  failed.delete(email);
+  if (!user.verified) throw new HttpError(403, t('Bitte bestätige zuerst deine E-Mail-Adresse auf der ApeX-Webseite.', 'Please confirm your email address on the ApeX website first.'));
+  return Number(user.id);
+}
+// Anmelde-Code per E-Mail (z. B. Passwort vergessen in der Desktop-App)
+export async function sendLoginCode(emailRaw, req) {
+  const email = normEmail(emailRaw);
+  if (!validEmail(email)) throw new HttpError(400, t('Bitte gib eine gültige E-Mail-Adresse ein.', 'Please enter a valid email address.'));
+  const user = await get('SELECT verified FROM users WHERE email = ?', email);
+  if (user?.verified) await issueCode(email, 'login', req);
+  return { next: 'code' }; // gleiche Antwort, ob es das Konto gibt oder nicht
+}
+export async function verifyLoginCode(emailRaw, code) {
+  const email = normEmail(emailRaw);
+  const user = await get('SELECT id FROM users WHERE email = ? AND verified = 1', email);
+  if (!user) throw new HttpError(400, t('Der Code ist abgelaufen. Fordere einen neuen an.', 'The code has expired. Request a new one.'));
+  await consumeCode(email, 'login', code);
+  return Number(user.id);
+}
+
 auth.post('/logout', wrap(async (req, res) => {
   const token = readCookie(req);
   if (token) await run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));

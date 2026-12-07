@@ -26,6 +26,11 @@ const TEXTS = {
       title: 'Bestätige deine E-Mail-Adresse',
       body: 'Gib diesen Code auf ApeX ein, um dein Konto zu aktivieren.',
     },
+    login: {
+      subject: 'Dein ApeX-Bot-Anmeldecode',
+      title: 'Bei ApeX Bot anmelden',
+      body: 'Gib diesen Code in der ApeX-Bot-App ein, um dich anzumelden.',
+    },
     reset: {
       subject: 'Dein ApeX-Code zum Zurücksetzen',
       title: 'Passwort zurücksetzen',
@@ -39,6 +44,11 @@ const TEXTS = {
       subject: 'Your ApeX verification code',
       title: 'Confirm your email address',
       body: 'Enter this code on ApeX to activate your account.',
+    },
+    login: {
+      subject: 'Your ApeX Bot sign-in code',
+      title: 'Sign in to ApeX Bot',
+      body: 'Enter this code in the ApeX Bot app to sign in.',
     },
     reset: {
       subject: 'Your ApeX reset code',

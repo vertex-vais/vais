@@ -75,6 +75,8 @@ app.use('/api', (req, res, next) => {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   // ApeX Desktop (Kopplung): kommt aus der App, ohne Cookie – geschützt durch Code + geheime Abhol-ID
   if (req.path === '/desktop/pair/start' || req.path === '/desktop/pair/poll') return next();
+  // App-Anmeldung (E-Mail + Passwort/Code) und Server-Befehl (--claim): ohne Cookie, geschützt durch Passwort bzw. Einmal-Code
+  if (['/desktop/login', '/desktop/login/code/start', '/desktop/login/code', '/desktop/claim'].includes(req.path) && !req.headers.cookie) return next();
   // Desktop-App mit Geräte-Schlüssel im Header (kein Cookie → kein CSRF möglich)
   if (req.path.startsWith('/desktop/') && /^Bearer\s+apxd_/i.test(String(req.headers.authorization ?? '')) && !req.headers.cookie) return next();
   // Herkunft prüfen: Origin, sonst Referer. Fehlt beides, kommt die Anfrage nicht aus einem Browser auf ApeX

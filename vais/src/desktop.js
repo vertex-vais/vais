@@ -361,13 +361,23 @@ const botAccess = wrap(async (req, res, next) => {
 
 export const MAIN_BOT = Object.freeze({
   id: 0, name: 'ApeX', title: 'Haupt-Bot', description: 'Dein ApeX – arbeitet auf deinem PC, wenn du es erlaubst.',
-  instructions: '', color: '#2563eb', main: true,
+  instructions: '', color: '#2563eb', main: true, face: 0,
 });
+const cleanFace = (v) => Math.max(0, Math.min(13, Number(v) || 0));
+// Modell eines eigenen Bots: „apex“ oder eine eigene Verbindung des Kontos (own:<id>)
+async function cleanModel(userId, v) {
+  const m = String(v ?? 'apex');
+  const own = m.match(/^own:(\d+)$/);
+  if (!own) return 'apex';
+  const row = await get("SELECT id FROM user_api_keys WHERE id = ? AND user_id = ? AND enabled = 1 AND provider != 'cursor'", Number(own[1]), userId);
+  return row ? `own:${Number(row.id)}` : 'apex';
+}
 const cleanColor = (v) => (/^#[0-9a-f]{6}$/i.test(String(v ?? '')) ? String(v).toLowerCase() : null);
 function publicBot(r) {
   return {
     id: Number(r.id), name: r.name, title: r.title || '', description: r.description || '',
     instructions: r.instructions || '', color: r.color || '#6366f1', main: false,
+    model: r.model || 'apex', face: Number(r.face) || 0,
     created: Number(r.created_at), updated: Number(r.updated_at),
   };
 }
@@ -394,10 +404,18 @@ desktop.post('/bots', botAccess, wrap(async (req, res) => {
   const name = cleanName(req.body?.name);
   if (!name || name === 'PC') throw new HttpError(400, t('Bitte gib dem Bot einen Namen.', 'Please give the bot a name.'));
   const now = Date.now();
-  await run('INSERT INTO apex_bots (user_id, name, title, description, instructions, color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  await run('INSERT INTO apex_bots (user_id, name, title, description, instructions, color, created_at, updated_at, model, face) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     req.user.id, name, cleanText(req.body?.title, 40), cleanText(req.body?.description, 400), cleanText(req.body?.instructions, 4000),
-    cleanColor(req.body?.color) || BOT_COLORS[n % BOT_COLORS.length], now, now);
+    cleanColor(req.body?.color) || BOT_COLORS[n % BOT_COLORS.length], now, now, await cleanModel(req.user.id, req.body?.model), cleanFace(req.body?.face));
   const row = await get('SELECT * FROM apex_bots WHERE user_id = ? ORDER BY id DESC', req.user.id);
+  // Erste Nachricht des neuen Bots: Frage-Karte „Womit fangen wir an?“ (aus Name und Aufgabe)
+  const dev = req.device ?? await get('SELECT * FROM desktop_devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY last_seen DESC', req.user.id);
+  if (dev) {
+    const { startOptions } = await import('./desktopPlus.js');
+    const q = startOptions(row.name, row.description || row.instructions);
+    await run('INSERT INTO desktop_messages (device_id, user_id, role, text, kind, meta, created_at, bot_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      dev.id, req.user.id, 'assistant', q.intro, 'question', JSON.stringify(q), Date.now(), Number(row.id));
+  }
   res.json({ bot: publicBot(row) });
 }));
 
@@ -414,6 +432,10 @@ desktop.patch('/bots/:id', botAccess, wrap(async (req, res) => {
     b.instructions !== undefined ? cleanText(b.instructions, 4000) : bot.instructions,
     (b.color !== undefined && cleanColor(b.color)) || bot.color,
     Date.now(), id, req.user.id);
+  if (b.model !== undefined || b.face !== undefined) {
+    await run('UPDATE apex_bots SET model = ?, face = ? WHERE id = ? AND user_id = ?',
+      b.model !== undefined ? await cleanModel(req.user.id, b.model) : bot.model, b.face !== undefined ? cleanFace(b.face) : bot.face, id, req.user.id);
+  }
   res.json({ bot: await botFor(req.user.id, id) });
 }));
 
@@ -473,6 +495,7 @@ function publicDevice(r) {
     preview: !!Number(r.preview_enabled),
     permission: r.permission || 'ask',
     platform: r.platform || null,
+    kind: r.kind || 'pc',
   };
 }
 
@@ -574,6 +597,9 @@ desktop.post('/messages', botAccess, wrap(async (req, res) => {
   const out = await enqueueBotMessage({ user: req.user, device: d, text, bot });
   res.json(out);
 }));
+
+const { registerDesktopPlus } = await import('./desktopPlus.js');
+registerDesktopPlus(desktop, { botAccess, botUser, limit, cleanName, sendToDevice, deviceOnline, publicDeviceRow: publicDevice });
 
 desktop.use(errorHandler);
 
