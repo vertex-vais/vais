@@ -127,11 +127,47 @@
         </div>
       </section>
       <section class="board apexbot-board" id="apexbot" hidden>
+        <div class="abm" id="abm" hidden>
+          <div class="abm-root" id="abm-root">
+            <header class="abm-top">
+              <button type="button" class="abm-fab" id="abm-menu" aria-label="Seitenleiste öffnen" data-en-aria-label="Open sidebar"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button>
+              <button type="button" class="abm-fab" id="abm-more" aria-label="Mehr" data-en-aria-label="More" aria-expanded="false" aria-haspopup="menu"><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true"><circle cx="5.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18.5" cy="12" r="1.7"/></svg></button>
+            </header>
+            <div class="abm-listwrap"><div id="abm-list" class="abm-list" aria-live="polite"></div></div>
+            <form class="abm-search" id="abm-searchform" role="search" autocomplete="off">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+              <input id="abm-q" type="search" enterkeyhint="search" placeholder="Suchen oder @ eingeben …" data-en-placeholder="Search or type @ …" aria-label="Suchen" data-en-aria-label="Search" autocomplete="off" autocapitalize="off" spellcheck="false">
+            </form>
+            <div class="abm-scrim" id="abm-scrim" hidden></div>
+            <div class="abm-dd" id="abm-dd" role="menu" hidden>
+              <div id="abm-dd-main">
+                <button type="button" role="menuitem" data-dd="bot"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg><span data-en="Add bot">Bot hinzufügen</span></button>
+                <button type="button" role="menuitem" data-dd="folder"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg><span data-en="New folder">Neuer Ordner</span></button>
+                <button type="button" role="menuitem" data-dd="channel"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/></svg><span data-en="New channel">Neuer Kanal</span></button>
+                <hr>
+                <button type="button" role="menuitem" data-dd="sort"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg><span data-en="Sort chats">Chats sortieren</span><i class="abm-go"></i></button>
+                <button type="button" role="menuitem" data-dd="read" id="abm-markread" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 13l4 4L14 8M10 16l1 1L21 7"/></svg><span data-en="Mark all as read">Alle als gelesen markieren</span></button>
+              </div>
+              <div id="abm-dd-sort" hidden>
+                <button type="button" id="abm-dd-back"><i class="abm-go back"></i><span data-en="Sort chats">Chats sortieren</span></button>
+                <hr>
+                <button type="button" role="menuitemradio" data-sort="recent"><span data-en="Most recent first">Zuletzt aktiv zuerst</span><svg class="abm-tick" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></button>
+                <button type="button" role="menuitemradio" data-sort="name"><span data-en="By name (A–Z)">Nach Name (A–Z)</span><svg class="abm-tick" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg></button>
+              </div>
+            </div>
+            <aside class="abm-drawer" id="abm-drawer" hidden aria-label="Seitenleiste" data-en-aria-label="Sidebar"></aside>
+          </div>
+          <div class="abm-sheet" id="abm-sheet" hidden>
+            <header><button type="button" id="abm-sh-back" aria-label="Zurück" data-en-aria-label="Back"><i class="abm-go back"></i></button><h2 id="abm-sh-title"></h2></header>
+            <div class="abm-sh-body" id="abm-sh-body"></div>
+          </div>
+        </div>
         <div class="board-inner ab-inner">
           <header class="ab-card ab-hero">
             <img class="ab-avatar" src="/icons/apex-192-v3.png" width="72" height="72" alt="">
             <div class="ab-hero-copy">
               <p class="prem-badge"><span data-en="Free · all features included">Kostenlos · alle Funktionen frei</span></p>
+              <button type="button" class="btn ghost-btn small abm-return" id="abm-return" hidden data-en="Back to the chat app">Zurück zur Chat-App</button>
               <h1 class="board-title" data-en="ApeX Bot">ApeX Bot</h1>
               <p class="ab-hero-status" id="ab-hero-status" data-en="No PC connected yet.">Noch kein PC verbunden.</p>
               <p class="board-sub" data-en="You chat from your phone, ApeX works on the PC. You see what happens, you approve actions, and you can stop everything at any time.">Du schreibst vom Handy, ApeX arbeitet auf dem PC. Du siehst, was passiert, gibst Aktionen frei und kannst jederzeit stoppen.</p>
@@ -257,6 +293,7 @@
 
           <article class="ab-card ab-remote" id="ab-remote" data-ab-panel="remote">
             <div class="ab-rhead">
+              <button type="button" class="btn ghost-btn small ab-rclose" id="ab-rclose" data-en="Close">Schließen</button>
               <h2 data-en="Remote control">Fernsteuerung</h2>
               <span class="ab-soon" id="ab-rbadge" data-en="Ready">Bereit</span>
             </div>

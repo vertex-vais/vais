@@ -63,7 +63,7 @@ export function registerDesktopMembers(desktop, { botAccess, limit }) {
     const expires = Date.now() + days * 86400_000;
     await run('INSERT INTO apex_invites (owner_id, code, role_id, uses, max_uses, expires_at, created_at) VALUES (?, ?, ?, 0, 1, ?, ?)', u(req), code, roleId, expires, Date.now());
     await audit(u(req), `member:Einladung erstellt (${days} Tage)`);
-    res.json({ code, expires, path: `/app#join=${code}` });
+    res.json({ code, expires, path: `/#join=${code}` });
   }));
 
   desktop.delete('/members/invites/:id', botAccess, wrap(async (req, res) => {

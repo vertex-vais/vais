@@ -3,6 +3,13 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 32, date: '2026-12-09',
+    items: [
+      ['📱', t('ApeX Bot als Handy-App', 'ApeX Bot as a phone app'), t('Sobald ein PC verbunden ist, zeigt die Website auf dem Handy nur noch die Chat-App: Bot-Liste mit Suche, Seitenleiste und „…“-Menü. Die Einrichtung bleibt über „Computer“ erreichbar.', 'As soon as a PC is connected, the website on your phone shows only the chat app: bot list with search, sidebar and “…” menu. Setup stays available under “Computers”.')],
+      ['🔧', t('Nichts verschoben', 'Nothing off-screen'), t('Die Seiten laufen auf dem Handy nicht mehr seitlich über, und Einladungslinks funktionieren wieder.', 'Pages no longer overflow sideways on phones, and invite links work again.')],
+    ],
+  },
+  {
     id: 31, date: '2026-12-07',
     items: [
       ['🖱️', t('Fernsteuerung im Browser', 'Remote control in the browser'), t('Steuere deinen PC von der Website aus mit Maus, Touch, Tastatur und Zwischenablage. Standardmäßig aus, jede Sitzung wird am PC bestätigt, der Bildschirmrand leuchtet und die Insel zeigt „Beenden“. Not-Aus: Strg+Umschalt+Esc.', 'Control your PC from the website with mouse, touch, keyboard and clipboard. Off by default, every session is confirmed on the PC, the screen edge glows and the island shows “End”. Emergency stop: Ctrl+Shift+Esc.')],

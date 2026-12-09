@@ -154,3 +154,27 @@ test('App-Anmeldung, Start-Frage, Modelle, Routinen, Server-Befehl (einmalig)', 
   const row = (await admin.json('/api/desktop/devices')).data.devices;
   assert.equal(row.length, 2);
 });
+
+test('Handy-Chat-App: letzte Nachricht je Bot, /app leitet auf die Startseite', async () => {
+  const srv = await startServer();
+  const user = await signUp(srv, 'admin@example.com');
+  const pc = client(srv.BASE);
+  const login = await pc.json('/api/desktop/login', { email: 'admin@example.com', password: 'geheim1234', name: 'Mein PC' }, { origin: false });
+  const H = { Authorization: `Bearer ${login.data.token}` };
+  const deviceId = (await pc.json('/api/desktop/devices', undefined, { origin: false, headers: H })).data.devices[0].id;
+  const live = await connectWs(srv, login.data.token);
+  const bot = (await user.json('/api/desktop/bots', { name: 'Reiseplaner', description: 'Plant Reisen' })).data.bot;
+  assert.equal((await user.json('/api/desktop/messages', { deviceId, text: 'Plan   mir\nein Wochenende', botId: bot.id })).status, 200);
+  const r = await user.json(`/api/desktop/bot-overview?deviceId=${deviceId}`);
+  assert.equal(r.status, 200);
+  const o = r.data.overview[bot.id];
+  assert.ok(['user', 'assistant'].includes(o.role));
+  assert.ok(o.text.length > 0 && !/\s{2}|\n/.test(o.text), 'eine Zeile');
+  assert.ok(o.created > 0);
+  assert.equal(r.data.overview[0], undefined, 'Bots ohne Nachricht fehlen');
+  assert.equal((await client(srv.BASE).json(`/api/desktop/bot-overview?deviceId=${deviceId}`)).status, 401);
+  const app = await fetch(`${srv.BASE}/app`, { redirect: 'manual' });
+  assert.equal(app.status, 302);
+  assert.equal(app.headers.get('location'), '/');
+  live.ws.close();
+});

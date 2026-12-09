@@ -437,6 +437,21 @@ desktop.get('/bots', botAccess, wrap(async (req, res) => {
   res.json({ bots: await listBots(req.user.id) });
 }));
 
+// Handy-Übersicht: je Bot die letzte Nachricht (alle Threads) dieses PCs – für die Bot-Liste
+desktop.get('/bot-overview', botAccess, wrap(async (req, res) => {
+  const d = await ownDevice(req.user, req.query.deviceId, req.device);
+  const last = await all(
+    "SELECT bot_id, MAX(id) mid FROM desktop_messages WHERE device_id = ? AND user_id = ? AND role IN ('user','assistant') AND kind NOT IN ('log','approval') GROUP BY bot_id",
+    d.id, req.user.id,
+  );
+  const overview = {};
+  for (const r of last) {
+    const m = await get('SELECT role, text, created_at FROM desktop_messages WHERE id = ?', Number(r.mid));
+    if (m) overview[Number(r.bot_id)] = { role: m.role, text: String(m.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 160), created: Number(m.created_at) };
+  }
+  res.json({ overview });
+}));
+
 desktop.post('/bots', botAccess, wrap(async (req, res) => {
   limit(`bots:${req.user.id}`, 30, 60 * 60 * 1000);
   const n = Number((await get('SELECT COUNT(*) n FROM apex_bots WHERE user_id = ? AND deleted_at IS NULL', req.user.id))?.n ?? 0);

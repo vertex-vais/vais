@@ -1,5 +1,6 @@
 import { t, LANG } from './i18n.js';
 import { initRemote, loadTargets, remoteActive, endRemote } from './apexremote.js';
+import { initMobileApp, setMobileApp, refreshMobile, openMobileSheet } from './apexmobile.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -37,7 +38,8 @@ export function applyApexBotAccess(ok) {
 export function showApexBot() {
   let code = '';
   try { code = sessionStorage.getItem('apexJoin') || ''; sessionStorage.removeItem('apexJoin'); } catch { /* privat */ }
-  if (code) { const i = $('#ab-join-code'); if (i) i.value = code; setTimeout(() => openTab('join'), 300); } else openTab('info', { scroll: false });
+  if (code) { const i = $('#ab-join-code'); if (i) i.value = code; setTimeout(() => (document.body.classList.contains('ab-mapp') ? openMobileSheet('members') : openTab('join')), 600); } else openTab('info', { scroll: false });
+  applyMobileApp();
   refreshAll();
   loadServers();
 }
@@ -87,6 +89,13 @@ export function initApexBot({ post, toast }) {
   $('#ab-pcs')?.addEventListener('click', onPcsClick);
   $('#ab-approvals')?.addEventListener('click', onApprove);
   wireMobileChat();
+  initMobileApp(mobileCtx());
+  try { hasPc = localStorage.getItem('abm.hasPc') === '1'; } catch { /* privat */ }
+  applyMobileApp();
+  matchMedia('(max-width: 640px)').addEventListener?.('change', () => applyMobileApp());
+  document.addEventListener('vais:view', () => applyMobileApp());
+  $('#abm-return')?.addEventListener('click', () => { try { sessionStorage.removeItem('abmSetup'); } catch { /* privat */ } applyMobileApp(); });
+  $('#ab-rclose')?.addEventListener('click', closeRemoteFull);
   $('#ab-rdev')?.addEventListener('change', () => startRemote());
   initRemote({ toast: (m) => toastFn?.(m) });
   $('#ab-thread')?.addEventListener('change', async (e) => {
@@ -136,7 +145,38 @@ async function refreshAll() {
   await Promise.all([loadDownloads(), loadPcs(), loadBots()]);
   await loadThreads();
   await loadChat();
+  applyMobileApp();
+  refreshMobile();
   startPoll();
+}
+
+// ── Handy-Chat-App (sobald ein PC verbunden ist) ──
+let pcs = [];
+let hasPc = false;
+function applyMobileApp() {
+  let setup = false;
+  try { setup = sessionStorage.getItem('abmSetup') === '1'; } catch { /* privat */ }
+  const mobile = matchMedia('(max-width: 640px)').matches;
+  const view = !$('#apexbot')?.hidden;
+  const on = mobile && hasPc && !setup && view;
+  setMobileApp(on);
+  const back = $('#abm-return'); if (back) back.hidden = !(mobile && hasPc && setup);
+  if (on) document.body.classList.remove('ab-chat-full');
+}
+function closeRemoteFull() { endRemote(); document.body.classList.remove('abm-remote'); }
+function mobileCtx() {
+  return {
+    bots: () => bots, working: () => working, devices: () => pcs,
+    faceSvg, botColor,
+    apiGet, apiSend, toast: (m) => toastFn?.(m), queueAction,
+    openBot: (id, thread) => { openTab('chat', { scroll: false }); selectBot(id, thread); },
+    createBot: async (name, description) => { const { bot } = await apiSend('POST', '/api/desktop/bots', { name, description }); await loadBots(); return bot; },
+    reloadBots: () => loadBots(),
+    reloadDevices: async () => { await loadPcs(); applyMobileApp(); },
+    openRemote: () => { document.body.classList.add('abm-remote'); startRemote(); },
+    setupMode: () => { applyMobileApp(); openTab('pair'); },
+    leave: () => { location.hash = ''; },
+  };
 }
 
 async function apiSend(method, url, body) {
@@ -190,8 +230,9 @@ async function loadThreads() {
   if (h) h.textContent = !cur || cur.main ? t('Haupt-Chat', 'Main chat') : cur.title;
 }
 
-function selectBot(id) {
+function selectBot(id, thread) {
   if (id !== botId) threadId = 0;
+  if (thread !== undefined) threadId = thread;
   botId = id;
   loadThreads();
   openSteps = new Set(); attached = []; paintAttach();
@@ -330,6 +371,9 @@ async function loadPcs() {
   if (!box) return;
   try {
     const { devices } = await apiGet('/api/desktop/devices');
+    pcs = devices;
+    hasPc = devices.length > 0;
+    try { localStorage.setItem('abm.hasPc', hasPc ? '1' : '0'); } catch { /* privat */ }
     setHeroStatus(devices);
     if (!devices.length) {
       box.innerHTML = `<p class="ab-empty">${t('Noch kein PC verbunden. Installiere ApeX auf dem Computer, starte die App und gib den Code hier ein oder scanne den QR-Code.', 'No PC connected yet. Install ApeX on the computer, start the app, and enter the code here or scan the QR code.')}</p>`;
