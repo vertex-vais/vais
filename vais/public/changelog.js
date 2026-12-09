@@ -3,6 +3,12 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 34, date: '2026-12-09',
+    items: [
+      ['#️⃣', t('Kanäle auch am Computer', 'Channels on the computer too'), t('In der breiten Ansicht der Website stehen Kanäle jetzt unter den Bots. Anlegen, bearbeiten und löschen geht direkt dort, mit Leitung und @Name oder @alle.', 'In the wide website view, channels now sit below the bots. Create, edit and delete them right there, with a lead and @name or @all.')],
+    ],
+  },
+  {
     id: 33, date: '2026-12-09',
     items: [
       ['#️⃣', t('Kanäle mit mehreren Bots', 'Channels with several bots'), t('Leg auf dem Handy über „…“ → „Neuer Kanal“ einen Chat mit mehreren Bots an. Die Leitung antwortet, mit @Name ein bestimmter Bot, mit @alle alle.', 'On your phone, use “…” → “New channel” to create one chat with several bots. The lead answers, @name picks one bot, @all asks everyone.')],

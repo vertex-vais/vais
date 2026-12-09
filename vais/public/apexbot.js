@@ -84,6 +84,17 @@ export function initApexBot({ post, toast }) {
   $('#ab-newbot-form')?.addEventListener('submit', onNewBot);
   $('#ab-botedit')?.addEventListener('click', () => { const f = $('#ab-botedit-form'); f.hidden = !f.hidden; fillBotEdit(); });
   $('#ab-botedit-form')?.addEventListener('submit', onSaveBot);
+  $('#ab-newch')?.addEventListener('click', () => { const f = $('#ab-channel-form'); if (!f.hidden && !f.dataset.cid) f.hidden = true; else channelForm(null); });
+  $('#ab-channels')?.addEventListener('click', (e) => { const b = e.target.closest('[data-webchannel]'); if (b) openChannel(Number(b.dataset.webchannel)); });
+  $('#ab-channel-form')?.addEventListener('submit', saveChannelFromForm);
+  $('#ab-chf-cancel')?.addEventListener('click', () => { $('#ab-channel-form').hidden = true; });
+  $('#ab-chedit')?.addEventListener('click', () => { const c = channels.find((x) => x.id === channelId); if (c) channelForm(c); });
+  $('#ab-chf-del')?.addEventListener('click', async () => {
+    const f = $('#ab-channel-form'); if (!f.dataset.cid) return;
+    if (!confirm(t('Kanal löschen? Die Bots und ihre anderen Chats bleiben.', 'Delete channel? The bots and their other chats stay.'))) return;
+    const wasOpen = String(channelId) === f.dataset.cid;
+    try { await apiSend('DELETE', `/api/desktop/channels/${f.dataset.cid}`); f.hidden = true; await loadChannels(); if (wasOpen) selectBot(0, 0); else paintBots(); } catch (err) { toastFn(err.message); }
+  });
   $('#ab-be-delete')?.addEventListener('click', onDeleteBot);
   $('#ab-device')?.addEventListener('change', () => { lastLogSig = ''; loadChat(); startPreview(); });
   $('#ab-pcs')?.addEventListener('click', onPcsClick);
@@ -193,6 +204,7 @@ function openChannel(id) {
   $('#ab-chat-box')?.classList.add('in-chat');
   if (matchMedia('(max-width: 640px)').matches && !$('#ab-chat')?.hidden) document.body.classList.add('ab-chat-full');
   paintChannelHead();
+  paintBots();
   loadChat();
 }
 let pendingJoin = false;
@@ -239,10 +251,12 @@ const curBot = () => bots.find((b) => b.id === botId) || bots[0] || { id: 0, nam
 function paintBots() {
   const ul = $('#ab-bots');
   if (!ul) return;
-  ul.innerHTML = bots.map((b) => `<li><button type="button" class="ab-bot" data-bot="${b.id}" aria-current="${b.id === botId}">
+  ul.innerHTML = bots.map((b) => `<li><button type="button" class="ab-bot" data-bot="${b.id}" aria-current="${b.id === botId && channelId == null}">
     <span class="ab-bav">${faceSvg(botColor(b), 30)}</span>
     <span class="ab-bname">${esc(b.name)}</span>${working.includes(b.id) ? '<span class="ab-typing" aria-label="arbeitet"><i></i><i></i><i></i></span>' : ''}</button></li>`).join('');
-  const b = curBot();
+  paintChannelList();
+  const inCh = channelId != null && channelInfo;
+  const b = inCh ? { ...curBot(), name: `# ${channelInfo.name}`, main: true } : curBot();
   const title = $('#ab-chat-title');
   if (title) title.textContent = b.name;
   const text = $('#ab-text');
@@ -252,8 +266,55 @@ function paintBots() {
   const edit = $('#ab-botedit');
   if (edit) edit.hidden = !!b.main;
   if (b.main) { const f = $('#ab-botedit-form'); if (f) f.hidden = true; }
+  const ce = $('#ab-chedit'); if (ce) ce.hidden = !inCh;
+  const ts = $('#ab-thread'); if (ts) ts.hidden = !!inCh;
+  if (inCh) paintChannelHead();
   $('#apexbot')?.style.setProperty('--ab-bubble', botColor(b));
   $('#apexbot')?.style.setProperty('--ab-bubble-text', textOn(botColor(b)));
+}
+// Breite Ansicht: Kanäle unter den Bots (wie Handy-App und Windows-App)
+function paintChannelList() {
+  const ul = $('#ab-channels'); if (!ul) return;
+  if (!channels.length) { ul.innerHTML = `<li class="ab-chnone">${esc(t('Noch keine Kanäle – mit „+“ anlegen.', 'No channels yet – create one with “+”.'))}</li>`; return; }
+  const nm = (id) => { const b = bots.find((x) => x.id === id); return b ? (b.main ? 'ApeX' : b.name) : ''; };
+  ul.innerHTML = channels.map((c) => `<li><button type="button" class="ab-bot" data-webchannel="${c.id}" aria-current="${c.id === channelId}" title="${esc(c.botIds.map(nm).filter(Boolean).join(', '))}">
+    <span class="ab-bav ab-hash">#</span><span class="ab-bname">${esc(c.name)}</span></button></li>`).join('');
+}
+async function saveChannelFromForm(e) {
+  e.preventDefault();
+  const f = $('#ab-channel-form');
+  const name = $('#ab-chf-name').value.trim();
+  const ids = [...f.querySelectorAll('[name="ab-chf-bot"]:checked')].map((x) => Number(x.value));
+  const lead = Number($('#ab-chf-lead').value);
+  if (!name) return toastFn(t('Bitte gib dem Kanal einen Namen.', 'Please name the channel.'));
+  if (!ids.length) return toastFn(t('Wähl mindestens einen Bot.', 'Pick at least one bot.'));
+  const body = { name, botIds: ids, leadBotId: ids.includes(lead) ? lead : ids[0] };
+  try {
+    if (f.dataset.cid) {
+      await apiSend('PATCH', `/api/desktop/channels/${f.dataset.cid}`, body);
+      await loadChannels();
+      if (String(channelId) === f.dataset.cid) channelInfo = channels.find((x) => x.id === channelId) || channelInfo;
+      lastLogSig = ''; paintBots(); await loadChat();
+    } else {
+      const r = await apiSend('POST', '/api/desktop/channels', body);
+      await loadChannels();
+      if (r?.id) openChannel(r.id);
+    }
+    f.hidden = true;
+  } catch (err) { toastFn(err.message); }
+}
+function channelForm(ch) {
+  const f = $('#ab-channel-form'); if (!f) return;
+  f.hidden = false; f.dataset.cid = ch ? String(ch.id) : '';
+  $('#ab-chf-title').textContent = ch ? t('Kanal bearbeiten', 'Edit channel') : t('Neuer Kanal', 'New channel');
+  $('#ab-chf-save').textContent = ch ? t('Speichern', 'Save') : t('Kanal erstellen', 'Create channel');
+  $('#ab-chf-del').hidden = !ch;
+  $('#ab-chf-name').value = ch?.name || '';
+  const on = (id) => (ch ? ch.botIds.includes(id) : id === 0);
+  $('#ab-chf-bots').innerHTML = bots.map((b) => `<label class="ab-chbot"><input type="checkbox" name="ab-chf-bot" value="${b.id}" ${on(b.id) ? 'checked' : ''}><span class="ab-bav">${faceSvg(botColor(b), 24)}</span><span>${esc(b.main ? 'ApeX' : b.name)}</span></label>`).join('');
+  const lead = ch ? ch.leadBotId ?? ch.botIds[0] : 0;
+  $('#ab-chf-lead').innerHTML = bots.map((b) => `<option value="${b.id}" ${b.id === lead ? 'selected' : ''}>${esc(b.main ? 'ApeX' : b.name)}</option>`).join('');
+  $('#ab-chf-name').focus();
 }
 
 async function loadBots() {
@@ -261,6 +322,7 @@ async function loadBots() {
     bots = (await apiGet('/api/desktop/bots')).bots || [];
     if (!bots.some((b) => b.id === botId)) botId = 0;
   } catch { bots = [{ id: 0, name: 'ApeX', main: true, color: '#7c3aed' }]; }
+  await loadChannels();
   paintBots();
 }
 
