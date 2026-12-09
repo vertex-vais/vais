@@ -237,7 +237,7 @@ export const FALLBACK_VERSION = FALLBACK_RELEASE.replace('desktop-v', '');
 const assetUrl = (name) => `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/${name}`;
 const fb = (name) => ({ ok: true, url: assetUrl(name), name, version: FALLBACK_RELEASE });
 // Windows ist vorne: 0.4.0 erscheint zuerst nur für Windows, Linux bleibt bis dahin auf FALLBACK_RELEASE.
-export const FALLBACK_WIN_RELEASE = 'desktop-v0.4.1';
+export const FALLBACK_WIN_RELEASE = 'desktop-v0.4.2';
 const WIN_VERSION = FALLBACK_WIN_RELEASE.replace('desktop-v', '');
 const FALLBACK_DOWNLOADS = {
   windows: { ok: true, url: `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_WIN_RELEASE}/ApeX-Setup-${WIN_VERSION}.exe`, name: `ApeX-Setup-${WIN_VERSION}.exe`, version: FALLBACK_WIN_RELEASE },
@@ -324,6 +324,11 @@ desktop.get('/update/:channel/:file', wrap(async (req, res) => {
     const a = (rel.assets ?? []).find((x) => x.name === file);
     if (a?.browser_download_url) return res.redirect(302, a.browser_download_url);
     if (/\.yml$/.test(file)) break; // neueste passende Version hat keine Update-Datei → kein Update
+  }
+  // GitHub-API nicht erreichbar (z. B. Ratenlimit von Render aus): Windows-Dateien der bekannten Version liefern,
+  // damit die automatische Aktualisierung trotzdem funktioniert. Linux/macOS bleiben ohne Update.
+  if (!Array.isArray(updCache.list) && channel === 'stable' && (file === 'latest.yml' || new RegExp(`^ApeX-Setup-${WIN_VERSION.replace(/\./g, '\\.')}\\.exe(\\.blockmap)?$`).test(file))) {
+    return res.redirect(302, `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_WIN_RELEASE}/${file}`);
   }
   throw new HttpError(404, t('Kein Update gefunden.', 'No update found.'));
 }));

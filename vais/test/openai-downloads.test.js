@@ -29,10 +29,10 @@ test('OpenAI steht im Katalog und der Test geht an api.openai.com/v1/models', as
   assert.ok(ids.includes('openai'));
 });
 
-test('Downloads: wenn GitHub nicht antwortet, erscheinen die Links (Windows 0.4.1, Linux 0.3.0)', async () => {
+test('Downloads: wenn GitHub nicht antwortet, erscheinen die Links (Windows 0.4.2, Linux 0.3.0)', async () => {
   desktop.resetDownloadCache();
   const data = await desktop.listDesktopDownloads(async () => { throw new Error('offline'); });
-  assert.match(data.windows.url, /desktop-v0\.4\.1\/ApeX-Setup-0\.4\.1\.exe$/);
+  assert.match(data.windows.url, /desktop-v0\.4\.2\/ApeX-Setup-0\.4\.2\.exe$/);
   assert.match(data.mac.url, /desktop-v0\.1\.0\/ApeX-0\.1\.0-arm64\.dmg$/);
   assert.match(data.linux.url, /desktop-v0\.3\.0\/ApeX-0\.3\.0-linux-x64\.AppImage$/);
   assert.match(data.linuxDeb.url, /desktop-v0\.3\.0\/ApeX-0\.3\.0-linux-x64\.deb$/);

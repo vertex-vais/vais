@@ -6,6 +6,7 @@ export const CHANGES = () => [
     id: 33, date: '2026-12-09',
     items: [
       ['#️⃣', t('Kanäle mit mehreren Bots', 'Channels with several bots'), t('Leg auf dem Handy über „…“ → „Neuer Kanal“ einen Chat mit mehreren Bots an. Die Leitung antwortet, mit @Name ein bestimmter Bot, mit @alle alle.', 'On your phone, use “…” → “New channel” to create one chat with several bots. The lead answers, @name picks one bot, @all asks everyone.')],
+      ['🔐', t('Tresor und Browser-Profile (Windows-App 0.4.2)', 'Vault and browser profiles (Windows app 0.4.2)'), t('Bots tippen Passwörter aus dem Tresor verdeckt ein – nach deinem OK, nie im Chat sichtbar. Der Bot-Browser öffnet Seiten in einem eigenen ApeX-Profil und ist standardmäßig aus. Bots lassen sich jetzt auch aus Hermes Agent oder per eingefügtem Text übernehmen.', 'Bots type vault passwords hidden – after your OK, never visible in chat. The bot browser opens pages in a separate ApeX profile and is off by default. Bots can now also be imported from Hermes Agent or pasted text.')],
       ['👥', t('Mitglieder mit eigenen Rechten', 'Members with their own rights'), t('Mitglieder ohne eigenen PC bekommen direkt die Chat-App des Servers – und dürfen nur, was ihre Rolle erlaubt.', 'Members without their own PC get the server’s chat app right away – and can only do what their role allows.')],
     ],
   },
