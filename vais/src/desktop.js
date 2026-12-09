@@ -237,7 +237,7 @@ export const FALLBACK_VERSION = FALLBACK_RELEASE.replace('desktop-v', '');
 const assetUrl = (name) => `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_RELEASE}/${name}`;
 const fb = (name) => ({ ok: true, url: assetUrl(name), name, version: FALLBACK_RELEASE });
 // Windows ist vorne: 0.4.0 erscheint zuerst nur für Windows, Linux bleibt bis dahin auf FALLBACK_RELEASE.
-export const FALLBACK_WIN_RELEASE = 'desktop-v0.4.1';
+export const FALLBACK_WIN_RELEASE = 'desktop-v0.4.2';
 const WIN_VERSION = FALLBACK_WIN_RELEASE.replace('desktop-v', '');
 const FALLBACK_DOWNLOADS = {
   windows: { ok: true, url: `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_WIN_RELEASE}/ApeX-Setup-${WIN_VERSION}.exe`, name: `ApeX-Setup-${WIN_VERSION}.exe`, version: FALLBACK_WIN_RELEASE },
