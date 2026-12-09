@@ -234,6 +234,19 @@
                   <button class="btn small" type="submit" data-en="Create">Erstellen</button>
                 </form>
                 <ul id="ab-bots" class="ab-bots" aria-label="Bots"></ul>
+                <div class="ab-bothead ab-chhead">
+                  <b data-en="Channels">Kanäle</b>
+                  <button type="button" class="ab-plus" id="ab-newch" aria-label="Neuer Kanal" data-en-aria-label="New channel" title="Neuer Kanal" data-en-title="New channel">+</button>
+                </div>
+                <form id="ab-channel-form" class="ab-newbot ab-chform" hidden novalidate>
+                  <b id="ab-chf-title" data-en="New channel">Neuer Kanal</b>
+                  <p class="ab-chhint" data-en="One chat with several bots. Without @name the lead answers, with @name that bot, with @all everyone.">Ein Chat mit mehreren Bots. Ohne @Name antwortet die Leitung, mit @Name der genannte Bot, mit @alle alle.</p>
+                  <input class="input" id="ab-chf-name" maxlength="40" placeholder="Name des Kanals" data-en-placeholder="Channel name" aria-label="Name des Kanals">
+                  <div class="ab-chbots" id="ab-chf-bots"></div>
+                  <label class="ab-chlead"><span data-en="Lead">Leitung</span><select class="input" id="ab-chf-lead"></select></label>
+                  <div class="ab-chacts"><button type="button" class="btn ghost-btn small danger" id="ab-chf-del" hidden data-en="Delete">Löschen</button><button type="button" class="btn ghost-btn small" id="ab-chf-cancel" data-en="Cancel">Abbrechen</button><button class="btn small" type="submit" id="ab-chf-save" data-en="Create channel">Kanal erstellen</button></div>
+                </form>
+                <ul id="ab-channels" class="ab-bots ab-channels" aria-label="Kanäle" data-en-aria-label="Channels"></ul>
               </aside>
               <div class="ab-chatpane">
                 <header class="ab-mhead">
@@ -253,6 +266,7 @@
                   <button type="button" class="btn ghost-btn small" data-ab-q="continue" data-en="Continue">Weiter</button>
                   <button type="button" class="btn ghost-btn small danger" data-ab-q="cancel" data-en="Cancel">Abbrechen</button>
                   <button type="button" class="btn ghost-btn small" id="ab-botedit" hidden data-en="Edit bot">Bot bearbeiten</button>
+                  <button type="button" class="btn ghost-btn small" id="ab-chedit" hidden data-en="Edit channel">Kanal bearbeiten</button>
                 </div>
                 </div>
                 <form id="ab-botedit-form" class="ab-newbot" hidden novalidate>

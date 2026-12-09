@@ -2911,3 +2911,21 @@ body.abm-remote .ab-rclose { display: inline-flex; width: auto; }
 .ab-chmsg { flex-direction: column; align-items: flex-start; }
 .abm-wtxt b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .abm-wtxt { min-width: 0; }
+/* Kanäle in der breiten Ansicht (wie Handy-App und Windows-App) */
+.ab-chhead { margin-top: .9rem; padding-top: .7rem; border-top: 1px solid var(--border); }
+.ab-bot .ab-bav.ab-hash { background: var(--surface-2); color: var(--primary); font-size: 1rem; }
+.ab-chnone { font-size: .82rem; color: var(--muted); padding: .3rem .5rem; }
+.ab-chform { margin: .2rem 0 .6rem; padding: .6rem; border: 1px solid var(--border); border-radius: .8rem; }
+.ab-chform b { color: var(--heading); font-size: .92rem; }
+.ab-chhint { margin: 0; font-size: .78rem; color: var(--muted); line-height: 1.35; }
+.ab-chbots { display: grid; gap: .15rem; }
+.ab-chbot { display: flex; align-items: center; gap: .45rem; font-size: .88rem; cursor: pointer; }
+.ab-chbot input { accent-color: var(--primary); }
+.ab-chbot .ab-bav { width: 1.5rem; height: 1.5rem; border-radius: .45rem; display: grid; place-items: center; overflow: hidden; }
+.ab-chlead { display: grid; gap: .2rem; font-size: .82rem; color: var(--muted); }
+.ab-chacts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .35rem; }
+.btn.ghost-btn.danger { color: var(--danger); }
+@media (max-width: 640px) {
+  .ab-channels { display: flex; overflow-x: auto; gap: .35rem; scrollbar-width: none; }
+  .ab-channels li { flex: 0 0 auto; }
+}
