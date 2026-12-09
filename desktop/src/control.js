@@ -54,6 +54,10 @@ async function run(action, { signal } = {}) {
   if (signal?.aborted) throw new Error('gestoppt');
   if (isSmoke()) return action.kind === 'screenshot' ? screenshot(action) : { done: true, smoke: true };
   if (action.kind === 'screenshot') return screenshot(action);
+  if (action.kind === 'open_url') {
+    const { app, shell } = require('electron');
+    return require('./browser.js').open({ url: action.url, browser: action.browser, profile: action.profile, root: app.getPath('userData'), openExternal: (u) => shell.openExternal(u) });
+  }
   const { mouse, keyboard, Point, Button, Key } = nutjs();
   const button = { left: Button.LEFT, right: Button.RIGHT, middle: Button.MIDDLE }[action.button ?? 'left'];
   switch (action.kind) {

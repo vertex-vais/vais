@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('apex', {
     quick: (open) => ipcRenderer.send('dock:quick', !!open), moveY: (dy) => ipcRenderer.send('dock:moveY', dy),
     config: () => ipcRenderer.invoke('dock:config'), onConfig: (fn) => ipcRenderer.on('dock:config', (_e, c) => fn(c)),
   },
+  setRemoteUnattended: (on) => ipcRenderer.invoke('settings:remoteUnattended', !!on),
   setRemoteAllowed: (on) => ipcRenderer.invoke('settings:remoteAllowed', !!on),
   endRemote: () => ipcRenderer.send('remote:end'),
   island: { mouse: (inside) => ipcRenderer.send('island:mouse', !!inside), dragX: (dx) => ipcRenderer.send('island:dragX', dx), onConfig: (fn) => ipcRenderer.on('island:config', (_e, c) => fn(c)) },
@@ -58,6 +59,10 @@ contextBridge.exposeInMainWorld('apex', {
   dataExport: () => ipcRenderer.invoke('data:export'),
   dataImportPick: () => ipcRenderer.invoke('data:importPick'),
   dataImportApply: () => ipcRenderer.invoke('data:importApply'),
+  browsers: { detect: () => ipcRenderer.invoke('browsers:detect'), openProfile: (id) => ipcRenderer.invoke('browser:openProfile', id), clearProfile: () => ipcRenderer.invoke('browser:clearProfile') },
+  importHermes: () => ipcRenderer.invoke('import:hermesPick'),
+  importText: (input, apply) => ipcRenderer.invoke('import:text', input, !!apply),
+  importSimpleApply: () => ipcRenderer.invoke('import:simpleApply'),
   openMacPrefs: (which) => ipcRenderer.invoke('pc:openMacPrefs', which),
   onNavigate: (fn) => ipcRenderer.on('navigate', (_e, v) => fn(v)),
 });

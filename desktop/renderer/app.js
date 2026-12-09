@@ -1392,32 +1392,46 @@ $('new-bot-btn').addEventListener('click', (e) => {
   $('nm-folder').onclick = async () => { hidePops(); const n = await askText(T('folderName')); if (n) { await api('POST', '/api/desktop/folders', { name: n }).catch((err) => toast(cleanErr(err))); loadFolders(); } };
   $('nm-ch').onclick = () => { hidePops(); channelModal(); };
 });
-function channelModal() {
-  const m = showModal(`<h2>${esc(T('newChannel'))}</h2><p class="muted small">${esc(T('channelSub'))}</p><label class="s-label">${esc(T('name'))}</label><input id="ch-name" maxlength="40" placeholder="team"><label class="s-label">Bots</label><div class="ch-bots">${bots.map((b) => `<label class="ch-bot"><input type="checkbox" value="${b.id}" ${b.main ? 'checked' : ''}>${face(b, 22, false)}<span>${esc(b.name)}</span></label>`).join('')}</div><p class="err" id="ch-err"></p><div class="row"><button type="button" class="btn" id="ch-save">${esc(T('create'))}</button></div>`);
+function channelModal(edit) {
+  const on = (b) => (edit ? edit.botIds.includes(b.id) : b.main);
+  const lead = edit ? edit.leadBotId ?? edit.botIds[0] : 0;
+  const m = showModal(`<h2>${esc(edit ? T('editChannel') : T('newChannel'))}</h2><p class="muted small">${esc(T('channelSub'))}</p><label class="s-label">${esc(T('name'))}</label><input id="ch-name" maxlength="40" placeholder="team" value="${esc(edit?.name || '')}"><label class="s-label">Bots</label><div class="ch-bots">${bots.map((b) => `<label class="ch-bot"><input type="checkbox" value="${b.id}" ${on(b) ? 'checked' : ''}>${face(b, 22, false)}<span>${esc(b.name)}</span></label>`).join('')}</div>
+    <label class="s-label">${esc(T('chLead'))}</label><select id="ch-lead" class="sel">${bots.map((b) => `<option value="${b.id}" ${b.id === lead ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select><p class="muted small">${esc(T('chLeadSub'))}</p>
+    <p class="err" id="ch-err"></p><div class="row">${edit ? `<button type="button" class="btn ghost danger" id="ch-del">${esc(T('delete'))}</button>` : ''}<button type="button" class="btn" id="ch-save">${esc(edit ? T('save') : T('create'))}</button></div>`);
   m.el.querySelector('#ch-save').onclick = async () => {
-    try { await api('POST', '/api/desktop/channels', { name: m.el.querySelector('#ch-name').value, botIds: [...m.el.querySelectorAll('.ch-bot input:checked')].map((x) => Number(x.value)) }); m.close(); loadFolders(); } catch (err) { m.el.querySelector('#ch-err').textContent = cleanErr(err); }
+    const ids = [...m.el.querySelectorAll('.ch-bot input:checked')].map((x) => Number(x.value));
+    const l = Number(m.el.querySelector('#ch-lead').value);
+    const body = { name: m.el.querySelector('#ch-name').value, botIds: ids, leadBotId: ids.includes(l) ? l : ids[0] };
+    try { if (edit) await api('PATCH', `/api/desktop/channels/${edit.id}`, body); else await api('POST', '/api/desktop/channels', body); m.close(); await loadFolders(); if (edit && currentChannel === edit.id) openChannel(edit.id); } catch (err) { m.el.querySelector('#ch-err').textContent = cleanErr(err); }
   };
+  const del = m.el.querySelector('#ch-del');
+  if (del) del.onclick = async () => { if (!confirm(T('confirmDelChannel'))) return; try { await api('DELETE', `/api/desktop/channels/${edit.id}`); m.close(); if (currentChannel === edit.id) selectBot(0); loadFolders(); } catch (err) { m.el.querySelector('#ch-err').textContent = cleanErr(err); } };
 }
 // Kanal: gemeinsamer Chat. Nachricht geht an den mit @Name erwähnten Bot, sonst an den ersten.
 async function openChannel(id) {
   const c = channels.find((x) => x.id === id); if (!c) return;
   currentChannel = id; setView('chat');
   $('input').placeholder = T('channelPh', c.name);
-  const all = [];
-  for (const bid of c.botIds) { try { const s = await api('GET', `/api/desktop/state?botId=${bid}`); for (const m of s.messages) if (m.created >= c.created && m.kind === 'text') all.push({ ...m, bid }); } catch { /* offline */ } }
-  all.sort((a, b) => a.created - b.created);
-  $('msgs').innerHTML = `<li class="time-sep"># ${esc(c.name)}</li>` + all.map((m) => { const b = botById(m.bid) ?? botById(0); return m.role === 'user' ? `<li class="msg user"><div class="bubble">${esc(m.text)}</div></li>` : `<li class="msg bot ch-msg">${face(b, 22, false)}<div><small class="muted">${esc(b.name)}</small><div class="bubble">${richText(m.text)}</div></div></li>`; }).join('');
-  $('chat-scroll').scrollTop = 1e6;
+  let all = []; let busy = [];
+  try { const r = await api('GET', `/api/desktop/channels/${id}/messages`); all = (r.messages || []).filter((m) => m.kind !== 'log').map((m) => ({ ...m, bid: m.botId })); busy = r.working || []; } catch { /* offline */ }
+  if (currentChannel !== id) return;
+  const lead = botById(c.leadBotId ?? c.botIds[0]) ?? botById(0);
+  const sig = JSON.stringify([id, all.map((m) => m.id), busy]);
+  if (sig !== openChannel.sig) {
+    openChannel.sig = sig;
+    $('msgs').innerHTML = `<li class="time-sep"># ${esc(c.name)} · ${esc(T('chLead'))}: ${esc(lead?.name || 'ApeX')} <button type="button" class="btn ghost small" id="ch-edit">${esc(T('edit'))}</button></li>` + all.map((m) => { const b = botById(m.bid) ?? botById(0); return m.role === 'user' ? `<li class="msg user"><div class="bubble">${esc(m.text)}</div></li>` : `<li class="msg bot ch-msg">${face(b, 22, false)}<div><small class="muted">${esc(b.name)}</small><div class="bubble">${richText(m.text)}</div></div></li>`; }).join('')
+      + (busy.length ? `<li class="msg bot ch-msg"><small class="muted">${esc(busy.map((x) => botById(x)?.name).filter(Boolean).join(', '))} · ${esc(T('thinking'))}</small></li>` : '');
+    $('chat-scroll').scrollTop = 1e6;
+    const ed = $('ch-edit'); if (ed) ed.onclick = () => channelModal(c);
+  }
   renderList();
+  clearTimeout(openChannel.timer);
+  openChannel.timer = setTimeout(() => { if (currentChannel === id && view === 'chat') openChannel(id); }, busy.length ? 1500 : 4000);
 }
 const _sendTextBase = sendText;
 sendText = async function sendTextChannel(text) { // eslint-disable-line no-func-assign
   if (currentChannel == null || view !== 'chat') return _sendTextBase(text);
-  const c = channels.find((x) => x.id === currentChannel);
-  const low = text.toLowerCase();
-  const mention = bots.find((b) => c.botIds.includes(b.id) && low.includes(`@${b.name.toLowerCase()}`));
-  const to = mention?.id ?? c.botIds[0];
-  try { await api('POST', '/api/desktop/messages', { text, botId: to }); setTimeout(() => openChannel(currentChannel), 600); return true; } catch (err) { toast(err.status === 409 ? T('pcOffline') : cleanErr(err)); return false; }
+  try { await api('POST', `/api/desktop/channels/${currentChannel}/messages`, { text }); openChannel.sig = ''; setTimeout(() => openChannel(currentChannel), 500); return true; } catch (err) { toast(err.status === 409 ? T('pcOffline') : cleanErr(err)); return false; }
 };
 const _selectBotBase = selectBot;
 selectBot = function selectBotNoChannel(id, opts) { currentChannel = null; return _selectBotBase(id, opts); }; // eslint-disable-line no-func-assign

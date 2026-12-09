@@ -44,8 +44,9 @@ Der Server speichert nur den SHA-256-Hash des Geräte-Schlüssels. In der App li
 | `move` | `x`, `y` | logische Bildschirmpunkte des Hauptbildschirms |
 | `click` / `double_click` | `x`, `y`, `button?` (left/right/middle) | |
 | `scroll` | `dx?`, `dy?` (−5000…5000) | |
-| `type` | `text` (1–2000 Zeichen) | |
+| `type` | `text` (1–2000 Zeichen), `secret?`, `label?` | ab 0.4.2: mit `secret: true` (Tresor) wird nur „label“ angezeigt und protokolliert, nie der Text |
 | `key` | `keys`, z. B. `Control+C`, `Enter` | nur bekannte Tasten |
+| `open_url` | `url` (http/https, ≤ 2000, keine Zugangsdaten), `browser?`, `profile?` (apex/own) | ab 0.4.2; nur wenn „Bot-Browser“ auf dem Server **und** am PC eingeschaltet ist (beides standardmäßig aus) |
 
 ## Sicherheit
 - Aktionen nur zwischen `control.begin` und `control.end`; sonst `ok: false`.

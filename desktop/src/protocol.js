@@ -4,7 +4,8 @@
 
 const VERSION = 1;
 const STATUS = { idle: '', thinking: '🤔', searching: '🔍', controlling: '🖱️', done: '✅' };
-const ACTIONS = ['screenshot', 'move', 'click', 'double_click', 'scroll', 'type', 'key'];
+const ACTIONS = ['screenshot', 'move', 'click', 'double_click', 'scroll', 'type', 'key', 'open_url'];
+const BROWSERS = ['default', 'edge', 'chrome', 'firefox', 'brave', 'opera', 'vivaldi'];
 const BUTTONS = ['left', 'right', 'middle'];
 // Erlaubte Tasten für „key“ (Kombinationen mit +, z. B. „Control+C“)
 const KEYS = /^(Control|Ctrl|Shift|Alt|Option|Meta|Cmd|Command|Super|Enter|Return|Tab|Escape|Esc|Backspace|Delete|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|F([1-9]|1[0-2])|[A-Za-z0-9])(\+(Control|Ctrl|Shift|Alt|Option|Meta|Cmd|Command|Super|Enter|Return|Tab|Escape|Esc|Backspace|Delete|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown|F([1-9]|1[0-2])|[A-Za-z0-9]))*$/;
@@ -51,6 +52,16 @@ function validateAction(a) {
   if (a.kind === 'type') {
     if (typeof a.text !== 'string' || !a.text.length || a.text.length > 2000) return { ok: false, error: 'ungültiger Text' };
     out.text = a.text;
+    // Tresor: Wert wird getippt, aber nie angezeigt oder protokolliert
+    if (a.secret === true) { out.secret = true; out.label = String(a.label ?? '').slice(0, 60); }
+  }
+  if (a.kind === 'open_url') {
+    let u;
+    try { u = new URL(String(a.url ?? '')); } catch { return { ok: false, error: 'ungültige Adresse' }; }
+    if (!['http:', 'https:'].includes(u.protocol) || String(a.url).length > 2000 || u.username || u.password) return { ok: false, error: 'ungültige Adresse' };
+    out.url = u.href;
+    out.browser = BROWSERS.includes(a.browser) ? a.browser : 'default';
+    out.profile = a.profile === 'own' ? 'own' : 'apex';
   }
   if (a.kind === 'key') {
     if (typeof a.keys !== 'string' || !KEYS.test(a.keys)) return { ok: false, error: 'ungültige Taste' };
@@ -105,10 +116,11 @@ function describeAction(a) {
     case 'click': return `bei (${a.x}, ${a.y}) ${a.button === 'right' ? 'rechts' : ''}klicken`.replace('  ', ' ');
     case 'double_click': return `bei (${a.x}, ${a.y}) doppelklicken`;
     case 'scroll': return `scrollen (${a.dy > 0 ? 'nach unten' : a.dy < 0 ? 'nach oben' : 'seitlich'})`;
-    case 'type': return `tippen: „${a.text.length > 60 ? `${a.text.slice(0, 60)}…` : a.text}“`;
+    case 'type': return a.secret ? `„${a.label || 'Eintrag'}“ aus dem Tresor eintippen (verdeckt)` : `tippen: „${a.text.length > 60 ? `${a.text.slice(0, 60)}…` : a.text}“`;
+    case 'open_url': { let h = a.url; try { h = new URL(a.url).host; } catch { /* egal */ } return `im Browser ${h} öffnen`; }
     case 'key': return `die Tasten ${a.keys} drücken`;
     default: return a.kind;
   }
 }
 
-module.exports = { VERSION, STATUS, ACTIONS, cleanRemoteInput, validateAction, parseServerMessage, hello, result, stop, describeAction };
+module.exports = { VERSION, STATUS, ACTIONS, BROWSERS, cleanRemoteInput, validateAction, parseServerMessage, hello, result, stop, describeAction };
