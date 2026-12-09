@@ -139,6 +139,8 @@ async function sendPage(req, res, name) {
   const origin = publicOrigin(req);
   res.type('html').send(pageCache.get(name).replaceAll('__ORIGIN__', origin));
 }
+// /app gab es nie, wurde aber in Einladungslinks benutzt: leitet auf die Startseite (der #-Teil bleibt erhalten)
+app.get('/app', (_req, res) => res.redirect(302, '/'));
 app.get('/', async (req, res) => {
   if (!(await currentUser(req))) return res.redirect('/login');
   noCache(res);
