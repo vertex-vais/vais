@@ -55,7 +55,7 @@ const secure = { ...webPrefs(), preload: PRELOAD };
 function publicState() {
   const s = settings.load();
   return {
-    ...state, askEachAction: settings.permissionOf(s) === 'ask', permission: settings.permissionOf(s), previewEnabled: !!s.previewEnabled, remoteAllowed: !!s.remoteAllowed,
+    ...state, askEachAction: settings.permissionOf(s) === 'ask', permission: settings.permissionOf(s), previewEnabled: !!s.previewEnabled, remoteAllowed: !!s.remoteAllowed, remoteUnattended: !!s.remoteUnattended, botBrowser: (s.grants || {}).browser === true,
     onboarded: !!s.onboarded, lang: LANGS.includes(s.lang) ? s.lang : 'de', version: app.getVersion(), device: state.device || pairing.deviceName(s.deviceName),
     update: updState, grants: s.grants || {}, telemetry: !!s.telemetry, server: s.server, platform: process.platform, local: s.local || {}, ui: s.ui || {},
   };
@@ -388,6 +388,7 @@ function initRemote() {
     onEnded: () => { state.remote = null; if (!state.controlling) showOverlays(false); setStatus('idle', ''); rebuildTray(); },
   });
 }
+ipcMain.handle('settings:remoteUnattended', (_e, on) => { const s = settings.load(); s.remoteUnattended = !!on; settings.save(s); addLog(on ? 'Unbeaufsichtigte Fernsteuerung eingeschaltet' : 'Unbeaufsichtigte Fernsteuerung ausgeschaltet'); push(); return s.remoteUnattended; });
 ipcMain.handle('settings:remoteAllowed', (_e, on) => {
   const s = settings.load(); s.remoteAllowed = !!on; settings.save(s);
   if (!on) remote?.end('Am PC ausgeschaltet');
@@ -450,6 +451,7 @@ async function onServer(msg) {
     const kind = msg.action?.kind;
     if (kind === 'screenshot' && g.screen === false) { conn?.send(result(msg.id, false, 'Bildschirm sehen ist in ApeX Bot nicht erlaubt')); return; }
     if (kind !== 'screenshot' && g.input === false) { conn?.send(result(msg.id, false, 'Klicken und Tippen ist in ApeX Bot nicht erlaubt')); return; }
+    if (kind === 'open_url' && g.browser !== true) { conn?.send(result(msg.id, false, 'Der Bot-Browser ist auf diesem PC aus (Einstellungen → Browser-Profile).')); addLog('Abgelehnt: Bot-Browser ist aus'); return; }
     if (kind !== 'screenshot' && !state.controlling) { conn?.send(result(msg.id, false, 'Steuerung ist nicht aktiv')); return; }
     const answer = await ask(msg.action, msg.reason);
     if (answer === 'stop') { emergencyStop('vom Nutzer gestoppt'); conn?.send(result(msg.id, false, 'gestoppt')); return; }
@@ -522,7 +524,7 @@ ipcMain.handle('open:url', (_e, p) => {
   else if (/^https:\/\/[\w.-]+(\/[\w\-/?=&#.%~]*)?$/.test(u)) shell.openExternal(u);
   return true;
 });
-ipcMain.handle('grant:set', (_e, k, on) => { const s = settings.load(); if (['screen', 'input', 'files'].includes(k)) { s.grants = { ...(s.grants || {}), [k]: !!on }; settings.save(s); } push(); return s.grants; });
+ipcMain.handle('grant:set', (_e, k, on) => { const s = settings.load(); if (['screen', 'input', 'files', 'browser'].includes(k)) { s.grants = { ...(s.grants || {}), [k]: !!on }; settings.save(s); } push(); return s.grants; });
 ipcMain.handle('telemetry:set', (_e, on) => { const s = settings.load(); s.telemetry = !!on; settings.save(s); push(); return s.telemetry; });
 ipcMain.handle('ui:set', (_e, patch) => {
   const s = settings.load();
@@ -931,6 +933,41 @@ async function runSmoke() {
     if (canceled || !filePath) return { ok: false, canceled: true };
     await fsp.writeFile(filePath, buf);
     return { ok: true, path: filePath, size: buf.length };
+  });
+  // Browser-Profile
+  ipcMain.handle('browsers:detect', () => require('./browser.js').detect().map((b) => ({ id: b.id, name: b.name })));
+  ipcMain.handle('browser:openProfile', (_e, id) => {
+    const br = require('./browser.js');
+    const r = br.open({ url: '', browser: br.NAMES[id] ? id : 'default', profile: 'apex', root: app.getPath('userData'), openExternal: () => {} });
+    addLog(`Browser-Profil geöffnet (${r.browser})`);
+    return r;
+  });
+  ipcMain.handle('browser:clearProfile', () => { const ok = require('./browser.js').clearProfile(app.getPath('userData')); addLog('ApeX-Browser-Profil gelöscht'); return ok; });
+  // Import aus Hermes Agent / Text
+  let pendingSimple = null;
+  ipcMain.handle('import:hermesPick', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, { title: 'Hermes-Ordner wählen (meist .hermes im Benutzerordner)', defaultPath: join(app.getPath('home'), '.hermes'), properties: ['openDirectory', 'showHiddenFiles'] });
+    if (canceled || !filePaths?.[0]) return { ok: false, canceled: true };
+    const data = require('./importers.js').parseHermes(filePaths[0]);
+    if (!data) return { ok: false, error: 'In diesem Ordner wurde nichts von Hermes gefunden (SOUL.md, memories, skills).' };
+    pendingSimple = data;
+    const res = await rawApi('POST', '/api/desktop/import/simple', { ...data, apply: false });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { pendingSimple = null; return { ok: false, error: j.error || `HTTP ${res.status}` }; }
+    return { ok: true, preview: j.preview };
+  });
+  ipcMain.handle('import:text', async (_e, input, apply) => {
+    const data = require('./importers.js').parseText(input || {});
+    const res = await rawApi('POST', '/api/desktop/import/simple', { ...data, apply: !!apply });
+    const j = await res.json().catch(() => ({}));
+    return res.ok ? { ok: true, ...j } : { ok: false, error: j.error || `HTTP ${res.status}` };
+  });
+  ipcMain.handle('import:simpleApply', async () => {
+    if (!pendingSimple) return { ok: false, error: 'Nichts gewählt.' };
+    const res = await rawApi('POST', '/api/desktop/import/simple', { ...pendingSimple, apply: true });
+    const j = await res.json().catch(() => ({}));
+    pendingSimple = null;
+    return res.ok ? { ok: true, ...j } : { ok: false, error: j.error || `HTTP ${res.status}` };
   });
   let pendingImport = null;
   ipcMain.handle('data:importPick', async () => {

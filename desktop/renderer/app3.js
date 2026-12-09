@@ -60,6 +60,29 @@
     ['exportHere', 'Von diesem Server exportieren', 'Export from this server'], ['exportHereSub', 'Bots, Anweisungen, Erinnerungen, Dateien, Tabellen, Routinen, Ordner und Kanäle als .zip.', 'Bots, instructions, memories, files, tables, routines, folders and channels as .zip.'],
     ['importHere', 'In diesen Server importieren', 'Import into this server'], ['importHereSub', 'Eine .zip von einem anderen ApeX-Server einlesen.', 'Read a .zip from another ApeX server.'], ['export', 'Exportieren', 'Export'], ['import', 'Importieren', 'Import'],
     ['noSecrets', 'API-Keys, Anmeldungen, Verbindungen und App-Einstellungen werden nicht übertragen.', 'API keys, sign-ins, connections and app settings are not transferred.'], ['exported', (p) => `Gespeichert: ${p}`, (p) => `Saved: ${p}`], ['now', 'gerade eben', 'just now'],
+
+    ['cancel', 'Abbrechen', 'Cancel'], ['delete', 'Löschen', 'Delete'], ['save', 'Speichern', 'Save'], ['thinking', 'denkt nach …', 'thinking …'],
+    ['editChannel', 'Kanal bearbeiten', 'Edit channel'], ['chLead', 'Leitung', 'Lead'], ['chLeadSub', 'Ohne @Name antwortet die Leitung. Mit @Name antwortet der genannte Bot, mit @alle alle.', 'Without @name the lead answers. With @name that bot answers, with @all everyone.'],
+    ['confirmDelChannel', 'Kanal löschen? Die Bots und ihre anderen Chats bleiben.', 'Delete channel? The bots and their other chats stay.'],
+    ['vaultSub', 'Passwörter, Logins und API-Schlüssel, die deine Bots auf diesem PC eintippen dürfen. Verschlüsselt auf dem Server gespeichert, nie im Klartext angezeigt und nie Teil eines Exports.', 'Passwords, logins and API keys your bots may type on this PC. Stored encrypted on the server, never shown in plain text and never part of an export.'],
+    ['vaultEntries', (n, m) => `Einträge – ${n} von ${m}`, (n, m) => `Entries – ${n} of ${m}`], ['vaultAdd', 'Eintrag hinzufügen', 'Add entry'], ['vaultEmpty', 'Noch keine Einträge.', 'No entries yet.'],
+    ['vaultName', 'Name (so nennt ihn der Bot)', 'Name (what the bot calls it)'], ['vaultKind', 'Art', 'Type'], ['vk_login', 'Login', 'Login'], ['vk_password', 'Passwort', 'Password'], ['vk_key', 'API-Schlüssel', 'API key'], ['vk_note', 'Geheime Notiz', 'Secret note'],
+    ['vaultLogin', 'Benutzername oder E-Mail', 'Username or email'], ['vaultSite', 'Website oder App', 'Website or app'], ['vaultSecret', 'Geheimnis', 'Secret'], ['vaultSecretKeep', 'Leer lassen = unverändert', 'Leave empty = unchanged'],
+    ['vaultBots', 'Welche Bots dürfen ihn nutzen?', 'Which bots may use it?'], ['vaultAllBots', 'Alle Bots', 'All bots'], ['vaultAsk', 'Vor jeder Nutzung fragen', 'Ask before every use'], ['vaultAskSub', 'Empfohlen. Der Bot tippt den Wert erst nach deinem OK – du siehst nur den Namen, nie den Wert.', 'Recommended. The bot types the value only after your OK – you only see the name, never the value.'],
+    ['vaultUsed', (n, d) => `${n}× genutzt${d ? ` · zuletzt ${d}` : ''}`, (n, d) => `Used ${n}×${d ? ` · last ${d}` : ''}`], ['vaultNever', 'Noch nie genutzt', 'Never used'], ['confirmDelVault', 'Eintrag löschen? Das kann nicht rückgängig gemacht werden.', 'Delete entry? This cannot be undone.'],
+    ['vaultInsecure', 'Auf diesem Server ist keine eigene Verschlüsselung eingerichtet – der Tresor ist deshalb gesperrt.', 'No dedicated encryption is set up on this server – the vault is locked.'],
+    ['vaultHow', 'So nutzt ein Bot den Tresor: Er kennt nur die Namen. Wenn er sich anmelden muss, bittet er darum, „Name“ einzutippen – der Wert geht direkt an die Tastatur dieses PCs und taucht in keinem Chat und keinem Protokoll auf.', 'How a bot uses the vault: it only knows the names. When it needs to sign in, it asks to type “name” – the value goes straight to this PC’s keyboard and never appears in any chat or log.'],
+    ['brSub', 'In welchem Browser deine Bots Websites öffnen – und ob sie dafür ein eigenes ApeX-Profil getrennt von deinen Logins nutzen.', 'Which browser your bots open websites in – and whether they use a separate ApeX profile, apart from your own sign-ins.'],
+    ['brFound', 'Gefundene Browser', 'Browsers found'], ['brNone', 'Keine bekannten Browser gefunden – es wird der Standardbrowser genutzt.', 'No known browsers found – the default browser is used.'], ['brDefault', 'Standardbrowser', 'Default browser'],
+    ['brUse', 'Browser für Bots', 'Browser for bots'], ['brProfile', 'Profil', 'Profile'], ['brApex', 'Eigenes ApeX-Profil (empfohlen)', 'Separate ApeX profile (recommended)'], ['brOwn', 'Mein normales Profil', 'My normal profile'],
+    ['brProfileSub', 'Im ApeX-Profil ist der Bot nur dort angemeldet, wo du dich dort selbst anmeldest. Deine normalen Logins und Verläufe bleiben getrennt.', 'In the ApeX profile the bot is only signed in where you sign in yourself. Your normal sign-ins and history stay separate.'],
+    ['brOpen', 'ApeX-Profil öffnen', 'Open ApeX profile'], ['brOpenSub', 'Zum Anmelden bei Seiten, die der Bot nutzen soll.', 'To sign in to sites the bot should use.'], ['brClear', 'Profil leeren', 'Clear profile'], ['confirmBrClear', 'ApeX-Browser-Profil löschen? Alle Anmeldungen darin gehen verloren. Schließe den Browser vorher.', 'Delete the ApeX browser profile? All sign-ins in it are lost. Close the browser first.'],
+    ['botBrowser', 'Bot-Browser', 'Bot browser'], ['botBrowserSub', 'Bots dürfen Websites direkt öffnen. Standardmäßig aus.', 'Bots may open websites directly. Off by default.'], ['botBrowserPc', 'Auf diesem PC erlauben', 'Allow on this PC'], ['botBrowserPcSub', 'Zusätzlich zur Server-Einstellung muss es hier am PC eingeschaltet sein. Jeder Aufruf steht im Protokoll und folgt deinen Rückfragen.', 'In addition to the server setting it must be turned on here on the PC. Every call is logged and follows your confirmations.'],
+    ['impHermesSub', 'Persönlichkeit, Erinnerungen und Fähigkeiten aus dem .hermes-Ordner', 'Personality, memories and skills from the .hermes folder'], ['impText', 'Text einfügen', 'Paste text'], ['impTextSub', 'Anweisungen und Erinnerungen aus Grok, ChatGPT oder einer anderen App', 'Instructions and memories from Grok, ChatGPT or another app'],
+    ['impTextName', 'Name des neuen Bots', 'Name of the new bot'], ['impTextInstr', 'Anweisungen / Persönlichkeit', 'Instructions / personality'], ['impTextMem', 'Erinnerungen (eine pro Zeile)', 'Memories (one per line)'], ['impTextNote', 'Zeilen, die nach Passwörtern oder Schlüsseln aussehen, werden übersprungen.', 'Lines that look like passwords or keys are skipped.'],
+    ['impSkills', (n) => `${n} Fähigkeiten`, (n) => `${n} skills`], ['impCheck', 'Vorschau', 'Preview'],
+    ['unattendedOn', (n) => `Unbeaufsichtigt: an · Aktive Sitzungen: ${n}/1`, (n) => `Unattended: on · Active sessions: ${n}/1`], ['unattendedOff', (n) => `Unbeaufsichtigt: aus · Aktive Sitzungen: ${n}/1`, (n) => `Unattended: off · Active sessions: ${n}/1`],
+    ['unattended2', 'Unbeaufsichtigter Zugriff', 'Unattended access'], ['unattended2Sub', 'Nur für dich selbst: Sitzungen starten ohne Klick hier am PC, wenn „Auf diesem Computer fragen“ aus ist. Mitglieder werden immer gefragt. Die Insel zeigt jede Sitzung, Not-Aus mit Strg+Umschalt+Esc, alles steht im Protokoll.', 'Only for yourself: sessions start without a click here when “Ask on this computer” is off. Members are always asked. The island shows every session, emergency stop with Ctrl+Shift+Esc, everything is logged.'],
   ];
   const DE = {}; const EN = {}; for (const [k, d, e] of L) { DE[k] = d; EN[k] = e; }
   window.I18N.extend('de', DE); window.I18N.extend('en', EN);
@@ -277,12 +300,14 @@ PANES.server.remote = () => `<h1>${esc(T('sRemote'))}</h1><div data-after="remot
 AFTER.remote2 = async (el) => {
   await loadSP();
   const on = !!app.remoteAllowed; const act = app.remote;
-  el.innerHTML = `<div class="s-card s-pad rh-card"><div class="row"><b>${esc(T('remoteHost'))}</b><span class="pill-st ${act ? 'live' : ''}">${esc(act ? T('remoteActive', act.by) : on ? T('remoteReady') : T('remoteOff'))}</span>${act ? `<button type="button" class="btn small danger" id="rh-end">${esc(T('remoteEnd'))}</button>` : ''}</div><small class="muted">${esc(T('unattended', act ? 1 : 0))}</small><p class="muted small">${esc(T('remoteNoPw'))}</p><p class="muted small">${esc(T('remoteHow'))}</p></div>`
+  el.innerHTML = `<div class="s-card s-pad rh-card"><div class="row"><b>${esc(T('remoteHost'))}</b><span class="pill-st ${act ? 'live' : ''}">${esc(act ? T('remoteActive', act.by) : on ? T('remoteReady') : T('remoteOff'))}</span>${act ? `<button type="button" class="btn small danger" id="rh-end">${esc(T('remoteEnd'))}</button>` : ''}</div><small class="muted">${esc(T(app.remoteUnattended ? 'unattendedOn' : 'unattendedOff', act ? 1 : 0))}</small><p class="muted small">${esc(T('remoteNoPw'))}</p><p class="muted small">${esc(T('remoteHow'))}</p></div>`
     + sec('', row(T('remoteAllow'), T('remoteAllowSub'), `<label class="switch"><input type="checkbox" id="rh-allow" ${on ? 'checked' : ''}><i></i></label>`))
     + sec('', row(T('remoteWho'), '', spSel('remoteWho', [['all', T('allMembers')], ['admins', T('onlyAdmins')], ['me', T('onlyMe')], ['nobody', T('nobody')]]))
-      + row(T('remoteAsk'), T('remoteAskSub'), spSw('remoteAsk')))
+      + row(T('remoteAsk'), T('remoteAskSub'), spSw('remoteAsk'))
+      + row(T('unattended2'), T('unattended2Sub'), `<label class="switch"><input type="checkbox" id="rh-unatt" ${app.remoteUnattended ? 'checked' : ''} ${on ? '' : 'disabled'}><i></i></label>`))
     + `<div data-after="remote"></div><div class="row"><button type="button" class="blue-btn" id="srv-add2">＋ ${esc(T('addServer'))}</button></div>`;
   el.querySelectorAll('[data-after="remote"]').forEach((x) => AFTER.remote?.(x));
+  $('rh-unatt').onchange = async (e) => { app.remoteUnattended = await window.apex.setRemoteUnattended(e.target.checked); AFTER.remote2(el); };
   $('rh-allow').onchange = async (e) => { await window.apex.setRemoteAllowed(e.target.checked); app.remoteAllowed = e.target.checked; AFTER.remote2(el); };
   if ($('rh-end')) $('rh-end').onclick = () => { window.apex.endRemote(); setTimeout(() => AFTER.remote2(el), 400); };
 };
@@ -297,7 +322,9 @@ async function doImport(box) {
 }
 PANES.server.import = () => `<h1>${esc(T('sImport'))}</h1><h3>${esc(T('whereBots'))}</h3><p class="muted">${esc(T('whereBotsSub'))}</p><div class="imp-list" data-after="import2"></div><div id="imp-box"></div>`;
 AFTER.import2 = (el) => {
-  el.innerHTML = importCard(T('otherApex'), T('useTransfer'), 'data-imp="transfer"') + importCard(T('zipFile'), T('zipSub'), 'data-imp="zip"') + importCard('Hermes Agent', T('otherTools'), '', true) + importCard('Grok Bot', T('otherTools'), '', true);
+  el.innerHTML = importCard(T('otherApex'), T('useTransfer'), 'data-imp="transfer"') + importCard(T('zipFile'), T('zipSub'), 'data-imp="zip"') + importCard('Hermes Agent', T('impHermesSub'), 'data-imp="hermes"') + importCard(T('impText'), T('impTextSub'), 'data-imp="text"');
+  el.querySelector('[data-imp="hermes"]').onclick = () => doHermes($('imp-box'));
+  el.querySelector('[data-imp="text"]').onclick = () => doText($('imp-box'));
   el.querySelector('[data-imp="transfer"]').onclick = () => { full.cat = 'transfer'; renderFull(); };
   el.querySelector('[data-imp="zip"]').onclick = () => doImport($('imp-box'));
 };
@@ -311,9 +338,86 @@ AFTER.transfer2 = (box) => {
   $('tr-imp').onclick = () => doImport(box);
 };
 
+const simplePreview = (p) => `<ul class="imp-prev">${[T('nBots', p.bots.length) + (p.bots.length ? `: ${p.bots.join(', ')}` : ''), T('nMem', p.memories), T('impSkills', p.skills)].map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+async function doHermes(box) {
+  const r = await window.apex.importHermes();
+  if (!r.ok) { if (!r.canceled) toast(r.error); return; }
+  box.innerHTML = `<div class="s-card s-pad"><b>${esc(T('importPreview'))} · Hermes Agent</b>${simplePreview(r.preview)}<div class="row"><button type="button" class="btn small" id="imp-go">${esc(T('importNow'))}</button></div></div>`;
+  $('imp-go').onclick = async () => { const a = await window.apex.importSimpleApply(); if (!a.ok) { toast(a.error); return; } toast(T('imported')); box.innerHTML = ''; loadBots?.(); };
+}
+function doText(box) {
+  box.innerHTML = `<div class="s-card s-pad imp-text"><b>${esc(T('impText'))}</b>
+    <label class="s-label">${esc(T('impTextName'))}</label><input id="it-name" maxlength="60" placeholder="Grok">
+    <label class="s-label">${esc(T('impTextInstr'))}</label><textarea id="it-instr" rows="5" maxlength="8000"></textarea>
+    <label class="s-label">${esc(T('impTextMem'))}</label><textarea id="it-mem" rows="5" maxlength="30000"></textarea>
+    <p class="muted small">🔒 ${esc(T('impTextNote'))}</p><div id="it-prev"></div>
+    <div class="row"><button type="button" class="btn ghost small" id="it-check">${esc(T('impCheck'))}</button><button type="button" class="btn small" id="it-go">${esc(T('importNow'))}</button></div></div>`;
+  const input = () => ({ name: $('it-name').value, instructions: $('it-instr').value, memories: $('it-mem').value });
+  $('it-check').onclick = async () => { const r = await window.apex.importText(input(), false); if (!r.ok) { toast(r.error); return; } $('it-prev').innerHTML = simplePreview(r.preview); };
+  $('it-go').onclick = async () => { const r = await window.apex.importText(input(), true); if (!r.ok) { toast(r.error); return; } toast(T('imported')); box.innerHTML = ''; loadBots?.(); };
+}
+
+// Tresor: nur Namen und verdeckte Hinweise – der Wert verlässt den Server nur zum Eintippen auf diesem PC.
+PANES.server.vault = () => `<h1>${esc(T('sVault'))}</h1><p class="muted">${esc(T('vaultSub'))}</p><div data-after="vault2"></div>`;
+AFTER.vault2 = async (el, edit) => {
+  let r;
+  try { r = await api('GET', '/api/desktop/vault'); } catch (err) { el.innerHTML = `<p class="err">${esc(cleanErr(err))}</p>`; return; }
+  const date = (ms) => new Date(ms).toLocaleDateString(lang === 'de' ? 'de-DE' : lang);
+  const kinds = r.kinds.map((k) => [k, T(`vk_${k}`)]);
+  const e = edit === 'new' ? { kind: 'login', bots: null, ask: true } : r.entries.find((x) => x.id === edit);
+  const form = e ? `<form class="s-card s-pad vault-form" id="v-form" autocomplete="off">
+      <label class="s-label">${esc(T('vaultName'))}</label><input id="v-name" maxlength="80" value="${esc(e.name || '')}" placeholder="Amazon">
+      <label class="s-label">${esc(T('vaultKind'))}</label>${sel('id="v-kind"', kinds, e.kind)}
+      <label class="s-label">${esc(T('vaultLogin'))}</label><input id="v-login" maxlength="200" value="${esc(e.login || '')}">
+      <label class="s-label">${esc(T('vaultSite'))}</label><input id="v-site" maxlength="200" value="${esc(e.site || '')}" placeholder="amazon.de">
+      <label class="s-label">${esc(T('vaultSecret'))}</label><input id="v-secret" type="password" maxlength="4000" autocomplete="new-password" spellcheck="false" placeholder="${esc(e.id ? T('vaultSecretKeep') : '')}">
+      <label class="s-label">${esc(T('vaultBots'))}</label><div class="ch-bots"><label class="ch-bot"><input type="checkbox" id="v-all" ${e.bots == null ? 'checked' : ''}><span>${esc(T('vaultAllBots'))}</span></label>${bots.map((b) => `<label class="ch-bot"><input type="checkbox" name="v-bot" value="${b.id}" ${e.bots && e.bots.includes(b.id) ? 'checked' : ''}>${face(b, 20, false)}<span>${esc(b.name)}</span></label>`).join('')}</div>
+      ${row(T('vaultAsk'), T('vaultAskSub'), sw('id="v-ask"', e.ask !== false))}
+      <div class="row"><button type="button" class="btn ghost small" id="v-cancel">${esc(T('cancel'))}</button><button type="submit" class="btn small">${esc(T('save'))}</button></div></form>` : '';
+  el.innerHTML = (r.secure ? '' : `<p class="err">${esc(T('vaultInsecure'))}</p>`)
+    + `<div class="s-sec-h"><h3>${esc(T('vaultEntries', r.entries.length, r.limit))}</h3><button type="button" class="blue-btn" id="v-new" ${r.secure ? '' : 'disabled'}>＋ ${esc(T('vaultAdd'))}</button></div>${form}`
+    + `<div class="s-card">${r.entries.length ? r.entries.map((x) => row(`${x.name}`, [T(`vk_${x.kind}`), x.login, x.site, x.hint, x.uses ? T('vaultUsed', x.uses, x.usedAt ? date(x.usedAt) : '') : T('vaultNever')].filter(Boolean).join(' · '),
+      `<button type="button" class="btn ghost small" data-v-edit="${x.id}">${esc(T('edit'))}</button><button type="button" class="btn ghost small danger" data-v-del="${x.id}">${esc(T('delete'))}</button>`)).join('') : `<div class="s-pad muted">${esc(T('vaultEmpty'))}</div>`}</div>
+      <p class="muted small">🔒 ${esc(T('vaultHow'))}</p>`;
+  $('v-new').onclick = () => AFTER.vault2(el, 'new');
+  el.querySelectorAll('[data-v-edit]').forEach((b) => { b.onclick = () => AFTER.vault2(el, Number(b.dataset.vEdit)); });
+  el.querySelectorAll('[data-v-del]').forEach((b) => { b.onclick = async () => { if (!confirm(T('confirmDelVault'))) return; try { await api('DELETE', `/api/desktop/vault/${b.dataset.vDel}`); AFTER.vault2(el); } catch (err) { toast(cleanErr(err)); } }; });
+  const f = $('v-form');
+  if (f) {
+    $('v-cancel').onclick = () => AFTER.vault2(el);
+    $('v-all').onchange = (ev) => { if (ev.target.checked) f.querySelectorAll('[name="v-bot"]').forEach((c) => { c.checked = false; }); };
+    f.querySelectorAll('[name="v-bot"]').forEach((c) => { c.onchange = () => { if (c.checked) $('v-all').checked = false; }; });
+    f.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const picked = [...f.querySelectorAll('[name="v-bot"]:checked')].map((c) => Number(c.value));
+      const body = { name: $('v-name').value, kind: $('v-kind').value, login: $('v-login').value, site: $('v-site').value, bots: $('v-all').checked || !picked.length ? null : picked, ask: $('v-ask').checked };
+      const secret = $('v-secret').value; if (secret) body.secret = secret;
+      $('v-secret').value = '';
+      try { if (e.id) await api('PATCH', `/api/desktop/vault/${e.id}`, body); else await api('POST', '/api/desktop/vault', body); toast(T('saved')); AFTER.vault2(el); } catch (err) { toast(cleanErr(err)); }
+    };
+  }
+};
+
+// Browser-Profile
+PANES.server.browsers = () => `<h1>${esc(T('sBrowsers'))}</h1><p class="muted">${esc(T('brSub'))}</p><div data-after="browsers2"></div>`;
+AFTER.browsers2 = async (el) => {
+  await loadSP();
+  const found = await window.apex.browsers.detect().catch(() => []);
+  const opts = [['default', T('brDefault')], ...found.map((b) => [b.id, b.name])];
+  if (SP.browser !== 'default' && !found.some((b) => b.id === SP.browser)) opts.push([SP.browser, SP.browser]);
+  el.innerHTML = sec(T('brFound'), found.length ? found.map((b) => row(b.name, '', '<span class="pill-st on">✓</span>')).join('') : `<div class="s-pad muted">${esc(T('brNone'))}</div>`)
+    + sec('', row(T('brUse'), '', spSel('browser', opts)) + row(T('brProfile'), T('brProfileSub'), spSel('browserProfile', [['apex', T('brApex')], ['own', T('brOwn')]]))
+      + row(T('brOpen'), T('brOpenSub'), `<button type="button" class="btn ghost small" id="br-open">${esc(T('brOpen'))}</button><button type="button" class="btn ghost small danger" id="br-clear">${esc(T('brClear'))}</button>`))
+    + sec(T('botBrowser'), row(T('botBrowser'), T('botBrowserSub'), spSw('botBrowser')) + row(T('botBrowserPc'), T('botBrowserPcSub'), `<label class="switch"><input type="checkbox" id="br-pc" ${app.botBrowser ? 'checked' : ''}><i></i></label>`));
+  $('br-open').onclick = () => window.apex.browsers.openProfile(SP.browser);
+  $('br-clear').onclick = async () => { if (!confirm(T('confirmBrClear'))) return; await window.apex.browsers.clearProfile(); toast(T('saved')); };
+  $('br-pc').onchange = async (ev) => { await window.apex.setGrant('browser', ev.target.checked); app.botBrowser = ev.target.checked; };
+};
+
 Object.assign(SEARCH_WORDS, {
   'server:persona': 'antwortstil natürlich klassisch reply style', 'server:botdefaults': 'zeitzone threads credits standard modell zugriff timezone',
   'server:memory': 'erinnerungen lernen fähigkeiten browsen memory', 'server:websites': 'website veröffentlichen publish', 'server:perms': 'rollen rolle role mitglieder',
   'server:audit': 'protokoll änderungen log audit', 'server:storage': 'speicher messen protokolle leeren storage', 'server:remote': 'remotedesktop fernsteuerung steuern remote',
-  'server:import': 'importieren zip import', 'server:transfer': 'übertragung umziehen export transfer',
+  'server:vault': 'tresor passwort passwörter login schlüssel api key vault', 'server:browsers': 'browser profil edge chrome firefox bot-browser',
+  'server:import': 'importieren zip import hermes grok text', 'server:transfer': 'übertragung umziehen export transfer',
 });

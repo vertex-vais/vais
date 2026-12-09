@@ -37,7 +37,7 @@ html[data-theme="light"] body { background: var(--app); color: var(--text); }
 .full-pane { overflow-y: auto; padding: 28px 40px 60px; max-width: 860px; width: 100%; box-sizing: border-box; }
 .full-pane h1 { font-size: 24px; margin: 0 0 14px; color: var(--white); letter-spacing: -.3px; }
 .full-pane h3 { font-size: 13px; margin: 22px 0 8px; color: var(--text-2); font-weight: 600; }
-.full-pane input:not([type]), .full-pane input[type="number"], .full-pane textarea, .full-pane select, .modal input, .modal textarea, .modal select, .side input, .side textarea, .side select { background: #1f1f1f; border: 1px solid var(--line-2); color: var(--text); border-radius: 8px; padding: 7px 10px; font: inherit; outline: none; }
+.full-pane input:not([type]), .full-pane input[type="password"], .full-pane input[type="number"], .full-pane textarea, .full-pane select, .modal input, .modal textarea, .modal select, .side input, .side textarea, .side select { background: #1f1f1f; border: 1px solid var(--line-2); color: var(--text); border-radius: 8px; padding: 7px 10px; font: inherit; outline: none; }
 .full-pane textarea, .modal textarea, .side textarea { width: 100%; box-sizing: border-box; resize: vertical; }
 .s-sec { margin-bottom: 18px; } .s-sec-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .s-card { background: var(--raise); border-radius: var(--r); overflow: hidden; }
@@ -218,3 +218,16 @@ input.addr { flex: 1; }
 .th-item.danger { color: #f87171; }
 .th-busy { width: 7px; height: 7px; border-radius: 50%; background: #60a5fa; animation: rempulse 1.2s infinite; }
 @keyframes rempulse { 50% { opacity: .35; } }
+/* 0.4.2: Knöpfe im Hauptfenster (theme.css gilt nur im Panel), Tresor, Browser, Import */
+.btn { appearance: none; border: 0; border-radius: 8px; padding: 7px 14px; background: #f2f2f2; color: #111; font-weight: 600; cursor: pointer; }
+.btn:hover { filter: brightness(.94); }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.small { padding: 5px 12px; font-size: 12.5px; }
+.btn.ghost { background: #2a2a2a; color: var(--text); border: 1px solid var(--line-2); }
+.btn.ghost.danger { background: transparent; color: #ff8a8d; border: 1px solid #4a2426; }
+.s-ctl .btn + .btn, .row .btn + .btn { margin-left: 6px; }
+.vault-form input:not([type="checkbox"]), .imp-text input, .imp-text textarea { width: 100%; max-width: 420px; box-sizing: border-box; }
+.imp-text textarea { max-width: 100%; resize: vertical; }
+.vault-form .row, .imp-text .row { justify-content: flex-end; margin-top: 12px; }
+.vault-form { margin-bottom: 14px; }
+.ch-bots { display: flex; flex-wrap: wrap; gap: 6px 14px; }

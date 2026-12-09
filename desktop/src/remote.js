@@ -19,7 +19,9 @@ function createRemote({ send, settings, onActive, onEnded, log, icon, smoke, web
     if (cur || pendingSid) { answer(msg.sid, false, 'Am PC läuft schon eine Sitzung'); return; }
     pendingSid = msg.sid;
     let ok = true;
-    if (msg.ask && !smoke) {
+    // Unbeaufsichtigt nur, wenn es hier am PC ausdrücklich eingeschaltet ist und der Besitzer selbst steuert.
+    const unattended = !msg.ask && msg.owner && !!settings.load().remoteUnattended;
+    if (!unattended && !smoke) {
       const r = await dialog.showMessageBox({
         type: 'question', title: 'Fernsteuerung', icon,
         message: msg.owner ? 'Du möchtest diesen PC vom Browser aus steuern.' : `${msg.by} möchte diesen PC steuern.`,
@@ -38,7 +40,7 @@ function createRemote({ send, settings, onActive, onEnded, log, icon, smoke, web
     cur.clipTimer = setInterval(watchClip, 1500);
     // „Aus meinem Browsen lernen“ (Server-Einstellung): nur Fenstertitel sammeln, der Server behält nur Seiten-/App-Namen.
     if (cur.learn && !smoke) cur.titleTimer = setInterval(sampleTitle, 5000);
-    log(`Fernsteuerung aktiv (${msg.by})`);
+    log(`Fernsteuerung aktiv (${msg.by})${unattended ? ' – unbeaufsichtigt' : ''}`);
     onActive(msg.by);
   }
 
