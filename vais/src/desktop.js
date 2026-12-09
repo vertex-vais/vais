@@ -85,6 +85,7 @@ await run(`CREATE TABLE IF NOT EXISTS desktop_approvals (
   resolved_at INTEGER
 )`);
 
+try { await run('ALTER TABLE desktop_queue ADD COLUMN flags TEXT'); } catch { /* gibt es schon */ }
 for (const tbl of ['desktop_messages', 'desktop_queue']) {
   try { await run(`ALTER TABLE ${tbl} ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 0`); } catch { /* gibt es schon */ }
   try { await run(`ALTER TABLE ${tbl} ADD COLUMN thread_id INTEGER NOT NULL DEFAULT 0`); } catch { /* gibt es schon */ }
@@ -392,6 +393,9 @@ const botAccess = wrap(async (req, res, next) => {
   } else {
     req.user = await currentUser(req);
     if (!req.user) throw new HttpError(401, t('Bitte melde dich erneut an.', 'Please sign in again.'));
+    // Mitglied arbeitet im Server eines Besitzers – nur mit den Rechten seiner Rolle
+    const srv = req.headers['x-apex-server'];
+    if (srv) { const { actAsMember } = await import('./desktopMembers.js'); await actAsMember(req, srv); }
   }
   assertApexBot(req.user);
   next();
@@ -662,8 +666,66 @@ desktop.post('/messages', botAccess, wrap(async (req, res) => {
   const { enqueueBotMessage } = await import('./desktopBot.js');
   const bot = await botFor(req.user.id, req.body?.botId);
   const threadId = await threadFor(req.user.id, Number(bot?.id) || 0, req.body?.threadId);
-  const out = await enqueueBotMessage({ user: req.user, device: d, text, bot, threadId });
+  const out = await enqueueBotMessage({ user: req.user, device: d, text, bot, threadId, actor: req.actor, noPc: req.asMember && !req.memberPerms.includes('pc') });
   res.json(out);
+}));
+
+// ── Kanäle: ein Chat mit mehreren Bots. Ohne @Name antwortet die Leitung, @Name den Genannten, @alle allen.
+// Jeder Bot hat für den Kanal einen eigenen Thread („# Name“), damit seine anderen Chats sauber bleiben.
+async function channelOf(userId, id) {
+  const c = await get('SELECT * FROM apex_channels WHERE id = ? AND user_id = ? AND deleted_at IS NULL', Number(id), userId);
+  if (!c) throw new HttpError(404, t('Kanal nicht gefunden.', 'Channel not found.'));
+  const ids = JSON.parse(c.bot_ids || '[]').map(Number);
+  const lead = ids.includes(Number(c.lead_bot_id)) ? Number(c.lead_bot_id) : ids[0];
+  let map = {}; try { map = JSON.parse(c.thread_map || '{}') || {}; } catch { map = {}; }
+  return { c, ids, lead, map };
+}
+export function channelTargets(text, bots, ids, lead) {
+  const low = ` ${String(text).toLowerCase()} `;
+  if (/(^|\s)@(alle|all|everyone)\b/.test(low)) return [...ids];
+  const named = ids.filter((id) => { const b = bots.find((x) => x.id === id); return b && low.includes(`@${String(b.main ? 'apex' : b.name).toLowerCase()}`); });
+  return named.length ? named : [lead];
+}
+desktop.get('/channels/:id/messages', botAccess, wrap(async (req, res) => {
+  const d = await ownDevice(req.user, req.query.deviceId, req.device);
+  const { c, ids, lead, map } = await channelOf(req.user.id, req.params.id);
+  const rows = [];
+  for (const bid of ids) {
+    const th = Number(map[bid]) || 0; if (!th) continue;
+    for (const m of await all("SELECT id, role, text, kind, meta, created_at FROM desktop_messages WHERE device_id = ? AND user_id = ? AND bot_id = ? AND thread_id = ? AND kind IN ('text','update','media') ORDER BY id DESC LIMIT 80", d.id, req.user.id, bid, th)) {
+      rows.push({ id: Number(m.id), role: m.role, text: m.text, kind: m.kind, meta: m.meta ? JSON.parse(m.meta) : null, created: Number(m.created_at), botId: bid });
+    }
+  }
+  rows.sort((a, b) => a.created - b.created || a.id - b.id);
+  // Die eigene Nachricht an mehrere Bots nur einmal zeigen
+  const out = []; for (const m of rows) { const dup = m.role === 'user' && out.some((o) => o.role === 'user' && o.text === m.text && Math.abs(o.created - m.created) < 5000); if (!dup) out.push(m); }
+  const busy = (await all("SELECT DISTINCT bot_id FROM desktop_queue WHERE device_id = ? AND status IN ('queued','running')", d.id)).map((r) => Number(r.bot_id)).filter((x) => ids.includes(x));
+  res.json({ channel: { id: Number(c.id), name: c.name, botIds: ids, leadBotId: lead }, messages: out.slice(-120), working: busy });
+}));
+desktop.post('/channels/:id/messages', botAccess, wrap(async (req, res) => {
+  const d = await ownDevice(req.user, req.body?.deviceId, req.device);
+  const text = cleanText(req.body?.text, 4000);
+  if (!text) throw new HttpError(400, t('Bitte schreib eine Nachricht.', 'Please write a message.'));
+  if (!deviceOnline(d.id)) throw new HttpError(409, t('Der PC ist gerade nicht verbunden. Öffne ApeX auf dem Computer und prüfe, dass er online ist.', 'The PC is not connected right now. Open ApeX on the computer and check that it is online.'));
+  const { c, ids, lead, map } = await channelOf(req.user.id, req.params.id);
+  const bots = await listBots(req.user.id);
+  const nameOf = (id) => { const b = bots.find((x) => x.id === id); return b ? (b.main ? 'ApeX' : b.name) : '?'; };
+  const targets = channelTargets(text, bots, ids.filter((id) => bots.some((b) => b.id === id)), lead);
+  const { enqueueBotMessage } = await import('./desktopBot.js');
+  const queued = [];
+  for (const bid of targets) {
+    let th = Number(map[bid]) || 0;
+    if (!th || !(await get('SELECT id FROM apex_threads WHERE id = ? AND user_id = ? AND bot_id = ?', th, req.user.id, bid))) {
+      const ins = await run('INSERT INTO apex_threads (user_id, bot_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', req.user.id, bid, `# ${c.name}`.slice(0, 80), Date.now(), Date.now());
+      th = Number(ins.lastInsertRowid); map[bid] = th;
+      await run('UPDATE apex_channels SET thread_map = ? WHERE id = ?', JSON.stringify(map), c.id);
+    }
+    const bot = await botFor(req.user.id, bid);
+    const r = await enqueueBotMessage({ user: req.user, device: d, text, bot, threadId: th, actor: req.actor, noPc: req.asMember && !req.memberPerms.includes('pc'),
+      channel: { id: Number(c.id), name: c.name, bots: ids.map(nameOf), lead: nameOf(lead), me: nameOf(bid) } });
+    queued.push({ botId: bid, queued: r.queued });
+  }
+  res.json({ ok: true, targets, queued });
 }));
 
 const { registerDesktopPlus } = await import('./desktopPlus.js');
@@ -676,6 +738,8 @@ const { registerDesktopMembers } = await import('./desktopMembers.js');
 registerDesktopMembers(desktop, { botAccess, limit });
 const { registerDesktopLearn } = await import('./desktopLearn.js');
 registerDesktopLearn(desktop, { botAccess });
+const { registerDesktopVault } = await import('./desktopVault.js');
+registerDesktopVault(desktop, { botAccess, limit });
 const { registerDesktopRemote, onRemoteMessage, endRemoteForDevice } = await import('./desktopRemote.js');
 registerDesktopRemote(desktop, { botAccess, limit, sendToDevice, deviceOnline });
 

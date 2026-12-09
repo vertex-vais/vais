@@ -74,6 +74,7 @@ export function setMobileApp(on) {
 
 export async function refreshMobile() {
   if (!active || !c) return;
+  await c.loadChannels().catch(() => {});
   const id = $('#ab-device')?.value;
   if (id) {
     try {
@@ -122,6 +123,13 @@ function render() {
     const shut = !!col[`f${f.id}`];
     html += `<section class="abm-sec"><header class="abm-sech"><button type="button" class="abm-sect" data-sec="f${f.id}" aria-expanded="${!shut}">${ico('folder', 17)}<span>${esc(f.name)}</span>${chev(!shut)}</button>
       <button type="button" class="abm-ghost" data-fedit="${f.id}" aria-label="${esc(t('Ordner bearbeiten', 'Edit folder'))}">…</button></header>${shut ? '' : `<ul>${rows.map((b) => rowHtml(b)).join('') || `<li class="abm-none">${esc(t('Leer – füge Bots über „Ordner bearbeiten“ hinzu.', 'Empty – add bots via “Edit folder”.'))}</li>`}</ul>`}</section>`;
+  }
+  const chs = c.channels();
+  if (chs.length) {
+    const shutC = !!col.channels;
+    const nm = (id) => { const b = c.bots().find((x) => x.id === id); return b ? (b.main ? 'ApeX' : b.name) : ''; };
+    html += `<section class="abm-sec"><header class="abm-sech"><button type="button" class="abm-sect" data-sec="channels" aria-expanded="${!shutC}"><span>${esc(t('Kanäle', 'Channels'))}</span>${chev(!shutC)}</button>
+      <button type="button" class="abm-ghost" data-chmanage aria-label="${esc(t('Kanäle verwalten', 'Manage channels'))}">…</button></header>${shutC ? '' : `<ul>${chs.map((ch) => `<li><button type="button" class="abm-row" data-channel="${ch.id}"><span class="abm-av abm-hash">#</span><span class="abm-body"><span class="abm-l1"><b>${esc(ch.name)}</b></span><span class="abm-l2">${esc(ch.botIds.map(nm).filter(Boolean).join(', '))} · ${esc(t('Leitung', 'Lead'))}: ${esc(nm(ch.leadBotId) || 'ApeX')}</span></span></button></li>`).join('')}</ul>`}</section>`;
   }
   const rest = bots.filter((b) => !inFolder.has(b.id));
   const shut = !!col.bots;
@@ -196,13 +204,15 @@ async function fillDrawer() {
   const name = email.split('@')[0] || 'ApeX';
   const online = c.devices().some((d) => d.online);
   const item = (act, k, label, right = '', on = false) => `<button type="button" class="abm-di${on ? ' on' : ''}" data-act="${act}">${ico(k)}<span>${esc(label)}</span>${right ? `<em>${esc(right)}</em>` : ''}</button>`;
+  const srv = c.servers().find((x) => x.ownerId === c.server());
+  const canSwitch = c.servers().length + (c.ownPcs() ? 1 : 0) > 1;
   dr.innerHTML = `<div class="abm-dhead"><span class="abm-wav"><img src="/icons/apex-192-v3.png" alt="" width="44" height="44"></span>
-    <span class="abm-wtxt"><b>ApeX Bot</b><small><i class="abm-on${online ? ' live' : ''}"></i><span id="abm-wsub">${esc(online ? t('Dein PC · online', 'Your PC · online') : t('Dein PC · offline', 'Your PC · offline'))}</span></small></span>
+    <span class="abm-wtxt">${canSwitch ? '<button type="button" class="abm-wsw" data-act="servers">' : ''}<b>${esc(srv ? t(`Server von ${srv.name}`, `${srv.name}’s server`) : 'ApeX Bot')}${canSwitch ? ' <i class="abm-chev"></i>' : ''}</b>${canSwitch ? '</button>' : ''}<small><i class="abm-on${online ? ' live' : ''}"></i><span id="abm-wsub">${esc(srv ? (online ? t('PC des Servers · online', 'Server PC · online') : t('PC des Servers · offline', 'Server PC · offline')) : online ? t('Dein PC · online', 'Your PC · online') : t('Dein PC · offline', 'Your PC · offline'))}</span></small></span>
     <button type="button" class="abm-fab sm" data-act="settings" aria-label="${esc(t('Einstellungen', 'Settings'))}">${ico('gear', 19)}</button></div>
     <nav class="abm-dnav">${item('chats', 'chat', t('Chats', 'Chats'), '', true)}${item('routines', 'clock', t('Zeitplan', 'Schedule'))}${item('tasks', 'flow', t('Aufgaben', 'Tasks'))}${item('market', 'shop', t('Marktplatz', 'Marketplace'))}${item('usage', 'usage', t('Nutzung', 'Usage'), t('Kostenlos', 'Free'))}${item('library', 'book', t('Bibliothek', 'Library'))}${item('remote', 'screen', t('Fernsteuerung', 'Remote control'))}${item('members', 'people', t('Mitglieder', 'Members'), '', false)}${item('computers', 'pc', t('Computer', 'Computers'), String(c.devices().length))}${item('web', 'web', t('ApeX Chat (Web)', 'ApeX Chat (web)'))}</nav>
     <div class="abm-dfoot"><div class="abm-cred"><span id="abm-cred">✦ …</span><small>${esc(t('für Bilder & Videos', 'for images & videos'))}</small><i class="abm-bar"><b id="abm-credbar" style="width:0%"></b></i></div>
     <button type="button" class="abm-acct" data-act="settings"><span class="abm-ini">${esc((name[0] || 'A').toUpperCase())}</span><span class="abm-at"><b>${esc(name)}</b><small>${esc(email)}</small></span><i class="abm-go"></i></button></div>`;
-  try { const m = await jget('/api/desktop/members'); const b = $('[data-act="members"]', dr); if (b) b.insertAdjacentHTML('beforeend', `<em>${m.used}/${m.limit}</em>`); const s = $('#abm-wsub'); if (s) s.textContent = `${online ? t('Dein PC', 'Your PC') : t('Dein PC · offline', 'Your PC · offline')} · ${m.used === 1 ? t('1 Mitglied', '1 member') : t(`${m.used} Mitglieder`, `${m.used} members`)}`; } catch { /* egal */ }
+  if (!srv) try { const m = await jget('/api/desktop/members'); const b = $('[data-act="members"]', dr); if (b) b.insertAdjacentHTML('beforeend', `<em>${m.used}/${m.limit}</em>`); const s = $('#abm-wsub'); if (s) s.textContent = `${online ? t('Dein PC', 'Your PC') : t('Dein PC · offline', 'Your PC · offline')} · ${m.used === 1 ? t('1 Mitglied', '1 member') : t(`${m.used} Mitglieder`, `${m.used} members`)}`; } catch { /* egal */ }
   try { const cr = await jget('/api/desktop/credits'); const e = $('#abm-cred'); if (e) e.textContent = `✦ ${cr.balance} ${t('Credits', 'credits')}`; const bar = $('#abm-credbar'); if (bar) bar.style.width = `${Math.max(4, Math.min(100, (cr.balance / 10) * 100))}%`; } catch { /* egal */ }
 }
 
@@ -221,6 +231,7 @@ const WD = () => [t('So', 'Sun'), t('Mo', 'Mon'), t('Di', 'Tue'), t('Mi', 'Wed')
 async function panel(act) {
   toggleDrawer(false);
   if (act === 'chats') return;
+  if (act === 'servers') return serversSheet();
   if (act === 'settings') { $('#open-settings')?.click(); return; }
   if (act === 'web') { c.leave(); return; }
   if (act === 'remote') { c.openRemote(); return; }
@@ -289,6 +300,29 @@ function newBotSheet() {
   const body = openSheet(t('Bot hinzufügen', 'Add bot'), `<form class="abm-form" id="abm-newbot" novalidate><label>${esc(t('Name', 'Name'))}<input id="abm-nb-name" maxlength="60" autocomplete="off"></label><label>${esc(t('Wobei soll er helfen?', 'What should it help with?'))}<input id="abm-nb-desc" maxlength="400" autocomplete="off"></label><button class="abm-btn wide" type="submit">${esc(t('Erstellen', 'Create'))}</button></form>`);
   setTimeout(() => $('#abm-nb-name', body)?.focus(), 80);
 }
+function channelSheet(ch) {
+  const bots = c.bots();
+  const nm = (b) => (b.main ? 'ApeX' : b.name);
+  const on = (id) => (ch ? ch.botIds.includes(id) : id === 0);
+  const body = openSheet(ch ? t('Kanal bearbeiten', 'Edit channel') : t('Neuer Kanal', 'New channel'), `${note(t('Ein Kanal ist ein Chat mit mehreren Bots. Ohne @Name antwortet die Leitung, mit @Name der genannte Bot, mit @alle alle.', 'A channel is one chat with several bots. Without @name the lead answers, with @name that bot, with @all everyone.'))}
+    <form class="abm-form" id="abm-channel" data-cid="${ch ? ch.id : ''}" novalidate><label>${esc(t('Name des Kanals', 'Channel name'))}<input id="abm-ch-name" maxlength="40" autocomplete="off" value="${esc(ch?.name || '')}"></label>
+    <div class="abm-checks">${bots.map((b) => `<label class="abm-chk"><input type="checkbox" value="${b.id}" ${on(b.id) ? 'checked' : ''}><span class="abm-av sm">${c.faceSvg(c.botColor(b), 30)}</span><span>${esc(nm(b))}</span></label>`).join('')}</div>
+    <label>${esc(t('Leitung', 'Lead'))}<select id="abm-ch-lead" class="abm-sel">${bots.map((b) => `<option value="${b.id}" ${(ch ? ch.leadBotId : 0) === b.id ? 'selected' : ''}>${esc(nm(b))}</option>`).join('')}</select></label>
+    <button class="abm-btn wide" type="submit">${esc(ch ? t('Speichern', 'Save') : t('Kanal erstellen', 'Create channel'))}</button></form>`);
+  setTimeout(() => $('#abm-ch-name', body)?.focus(), 80);
+}
+function channelsSheet() {
+  const chs = c.channels();
+  openSheet(t('Kanäle', 'Channels'), `<ul class="abm-ul">${chs.map((ch) => `<li><span class="abm-av sm abm-hash">#</span><div><b>${esc(ch.name)}</b><small>${esc(t(`${ch.botIds.length} Bots`, `${ch.botIds.length} bots`))}</small></div><button type="button" class="abm-btn sm" data-chedit="${ch.id}">${esc(t('Bearbeiten', 'Edit'))}</button><button type="button" class="abm-x" data-chdel="${ch.id}" aria-label="${esc(t('Löschen', 'Delete'))}">×</button></li>`).join('')}</ul>
+    <button type="button" class="abm-btn wide" data-dd="channel">${esc(t('Neuer Kanal', 'New channel'))}</button>`);
+}
+function serversSheet() {
+  const list = c.servers();
+  const cur = c.server();
+  openSheet(t('Server wechseln', 'Switch server'), `<ul class="abm-ul">${c.ownPcs() ? `<li><span class="abm-on${cur ? '' : ' live'}"></span><div><b>${esc(t('Mein Server', 'My server'))}</b><small>${esc(t(`${c.ownPcs()} PC`, `${c.ownPcs()} PC`))}</small></div><button type="button" class="abm-btn sm" data-srv="0" ${cur ? '' : 'disabled'}>${esc(cur ? t('Wechseln', 'Switch') : t('Aktiv', 'Active'))}</button></li>` : ''}
+    ${list.map((x) => `<li><span class="abm-on${cur === x.ownerId ? ' live' : ''}"></span><div><b>${esc(t(`Server von ${x.name}`, `${x.name}’s server`))}</b><small>${esc(x.role)} · ${esc(t(`${x.pcs} PC`, `${x.pcs} PC`))}</small></div><button type="button" class="abm-btn sm" data-srv="${x.ownerId}" ${cur === x.ownerId ? 'disabled' : ''}>${esc(cur === x.ownerId ? t('Aktiv', 'Active') : t('Wechseln', 'Switch'))}</button></li>`).join('')}</ul>
+    ${note(t('Als Mitglied siehst und darfst du nur, was deine Rolle erlaubt. Tresor und Einstellungen bleiben beim Besitzer.', 'As a member you only see and do what your role allows. Vault and settings stay with the owner.'))}`);
+}
 function folderSheet(f) {
   const bots = c.bots();
   const body = openSheet(f ? t('Ordner bearbeiten', 'Edit folder') : t('Neuer Ordner', 'New folder'), `<form class="abm-form" id="abm-folder" data-fid="${f ? f.id : ''}" novalidate><label>${esc(t('Name des Ordners', 'Folder name'))}<input id="abm-f-name" maxlength="40" autocomplete="off" value="${esc(f?.name || '')}"></label>
@@ -298,6 +332,7 @@ function folderSheet(f) {
 }
 async function membersSheet() {
   const body = openSheet(t('Mitglieder', 'Members'), note(t('Lade …', 'Loading …')));
+  if (c.server()) { const x = c.servers().find((s2) => s2.ownerId === c.server()); body.innerHTML = `<div class="abm-big"><b>${esc(t(`Server von ${x?.name || ''}`, `${x?.name || ''}’s server`))}</b><small>${esc(t(`Deine Rolle: ${x?.role || ''}`, `Your role: ${x?.role || ''}`))}</small></div>${note(t('Mitglieder verwaltet der Besitzer.', 'The owner manages members.'))}`; return; }
   const paint = async () => {
     try {
       const m = await jget('/api/desktop/members');
@@ -327,6 +362,11 @@ function wire() {
       c.openBot(id, th);
       return;
     }
+    if (b.dataset.channel) { q = ''; const inp = $('#abm-q'); if (inp) inp.value = ''; c.openChannel(Number(b.dataset.channel)); return; }
+    if (b.dataset.chmanage !== undefined) return channelsSheet();
+    if (b.dataset.chedit) { const ch = c.channels().find((x) => String(x.id) === b.dataset.chedit); if (ch) channelSheet(ch); return; }
+    if (b.dataset.chdel) { if (!confirm(t('Kanal löschen? Die Bots und ihre anderen Chats bleiben.', 'Delete channel? The bots and their other chats stay.'))) return; try { await c.deleteChannel(Number(b.dataset.chdel)); } catch (er) { c.toast(er.message); } closeSheet(); return render(); }
+    if (b.dataset.srv !== undefined) { closeSheet(); await c.switchServer(Number(b.dataset.srv)); return; }
     if (b.id === 'abm-menu') return toggleDrawer(true);
     if (b.id === 'abm-more') return toggleDd(undefined, 'top');
     if (b.dataset.ddOpen) return toggleDd(true, b.dataset.ddOpen);
@@ -337,7 +377,7 @@ function wire() {
       toggleDd(false);
       if (k === 'bot') return newBotSheet();
       if (k === 'folder') return folderSheet(null);
-      if (k === 'channel') return c.toast(t('Kanäle sind bald verfügbar.', 'Channels are coming soon.'));
+      if (k === 'channel') return channelSheet(null);
       if (k === 'read') { markSeen(c.bots().map((x) => x.id)); return render(); }
     }
     if (b.dataset.sort) { store.set('sort', b.dataset.sort); toggleDd(false); return render(); }
@@ -392,6 +432,16 @@ function wire() {
       if (f.dataset.fid) folders = folders.map((x) => (String(x.id) === f.dataset.fid ? { ...x, name, bots: ids } : x));
       else folders.push({ id: Date.now(), name, bots: ids });
       store.set('folders', folders); closeSheet(); render();
+    } else if (f.id === 'abm-channel') {
+      const name = $('#abm-ch-name').value.trim();
+      const ids = $$('input[type=checkbox]:checked', f).map((x) => Number(x.value));
+      const lead = Number($('#abm-ch-lead').value);
+      if (!name) return c.toast(t('Bitte gib dem Kanal einen Namen.', 'Please name the channel.'));
+      if (!ids.length) return c.toast(t('Wähl mindestens einen Bot.', 'Pick at least one bot.'));
+      try {
+        if (f.dataset.cid) { await c.updateChannel(Number(f.dataset.cid), { name, botIds: ids, leadBotId: ids.includes(lead) ? lead : ids[0] }); closeSheet(); render(); }
+        else { const r = await c.createChannel(name, ids, ids.includes(lead) ? lead : ids[0]); closeSheet(); render(); if (r?.id) c.openChannel(r.id); }
+      } catch (er) { c.toast(er.message); }
     } else if (f.id === 'abm-join') {
       const code = $('#abm-join-code').value.trim(); if (!code) return;
       try { const r = await c.apiSend('POST', '/api/desktop/members/join', { code }); c.toast(t(`Du bist jetzt Mitglied im Server von ${r.owner.name}.`, `You are now a member of ${r.owner.name}’s server.`)); $('#abm-sh-body')._paint?.(); } catch (er) { c.toast(er.message); }

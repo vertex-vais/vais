@@ -108,12 +108,14 @@ async function addLog(device, text) {
   return addMessage({ deviceId: device.id, userId: device.user_id, role: 'system', text, kind: 'log' });
 }
 
-export async function enqueueBotMessage({ user, device, text, bot, routineId = 0, threadId = 0 }) {
+export async function enqueueBotMessage({ user, device, text, bot, routineId = 0, threadId = 0, actor = null, noPc = false, channel = null }) {
   const botId = Number(bot?.id) || 0;
-  const userMsg = await addMessage({ deviceId: device.id, userId: user.id, role: 'user', text, kind: 'text', botId, threadId });
+  const by = actor ? String(actor.email || '').split('@')[0].slice(0, 30) : '';
+  const userMsg = await addMessage({ deviceId: device.id, userId: user.id, role: 'user', text, kind: 'text', botId, threadId, meta: by || channel ? { by: by || undefined, channel: channel?.id } : undefined });
+  const flags = (noPc || by || channel) ? JSON.stringify({ noPc: !!noPc, by: by || undefined, channel: channel || undefined }) : null;
   await run(
-    "INSERT INTO desktop_queue (device_id, user_id, text, status, created_at, bot_id, routine_id, thread_id) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?)",
-    device.id, user.id, text, Date.now(), botId, Number(routineId) || 0, Number(threadId) || 0,
+    "INSERT INTO desktop_queue (device_id, user_id, text, status, created_at, bot_id, routine_id, thread_id, flags) VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?)",
+    device.id, user.id, text, Date.now(), botId, Number(routineId) || 0, Number(threadId) || 0, flags,
   );
   const job = await get('SELECT id FROM desktop_queue WHERE device_id = ? ORDER BY id DESC', device.id);
   kickQueue(device.id).catch((err) => console.error('ApeX-Bot-Warteschlange:', err));
@@ -250,7 +252,10 @@ function describe(action) {
     case 'click': return t('klicken', 'click');
     case 'double_click': return t('doppelt klicken', 'double-click');
     case 'scroll': return t('scrollen', 'scroll');
-    case 'type': return t(`tippen: „${String(action.text ?? '').slice(0, 40)}“`, `type: “${String(action.text ?? '').slice(0, 40)}”`);
+    case 'type': return action.secret
+      ? t(`„${action.label}“ aus dem Tresor eintippen`, `type “${action.label}” from the vault`)
+      : t(`tippen: „${String(action.text ?? '').slice(0, 40)}“`, `type: “${String(action.text ?? '').slice(0, 40)}”`);
+    case 'open_url': return t(`${action.url.slice(0, 80)} im Browser öffnen`, `open ${action.url.slice(0, 80)} in the browser`);
     case 'key': return t(`die Tasten ${action.keys} drücken`, `press ${action.keys}`);
     default: return action.kind;
   }
@@ -319,7 +324,15 @@ async function runAction(device, action, reason) {
   return result;
 }
 
-const PC_TOOLS = new Set(['screenshot', 'click', 'double_click', 'type_text', 'press_key', 'scroll', 'move_mouse']);
+const PC_TOOLS = new Set(['screenshot', 'click', 'double_click', 'type_text', 'press_key', 'scroll', 'move_mouse', 'use_secret', 'open_url']);
+// Neue PC-Aktionen gibt es erst ab ApeX 0.4.2 (ältere Apps würden z. B. Tresor-Texte unmaskiert anzeigen).
+export function verAtLeast(v, min) {
+  const a = String(v || '0').replace(/^v/, '').split('.').map((n) => parseInt(n, 10) || 0); const b = min.split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((a[i] || 0) > b[i]) return true; if ((a[i] || 0) < b[i]) return false; }
+  return true;
+}
+const OPEN_URL = { type: 'function', function: { name: 'open_url', description: 'Open a website (http/https) in the browser the person chose for bots on the PC. Prefer this over typing URLs.', parameters: { type: 'object', properties: { url: { type: 'string' } }, required: ['url'] } } };
+const USE_SECRET = { type: 'function', function: { name: 'use_secret', description: 'Type a saved vault entry (password or login name) into the currently focused field on the PC. You never see the value. Click into the right field first.', parameters: { type: 'object', properties: { name: { type: 'string', description: 'Exact vault entry name' }, field: { type: 'string', enum: ['secret', 'login'] } }, required: ['name'] } } };
 const TOOLS = [
   { type: 'function', function: { name: 'screenshot', description: 'Take a screenshot of the user’s computer.', parameters: { type: 'object', properties: {}, additionalProperties: false } } },
   { type: 'function', function: { name: 'click', description: 'Click at a screen position in logical pixels.', parameters: { type: 'object', properties: { x: { type: 'integer' }, y: { type: 'integer' }, button: { type: 'string', enum: ['left', 'right', 'middle'] } }, required: ['x', 'y'] } } },
@@ -360,6 +373,13 @@ async function runTurn(device, job) {
   persona += await learn.skillsPrompt(job.user_id, botId);
   const tz = await (await import('./desktopPlus.js')).userTz(job.user_id).catch(() => 'Europe/Berlin');
   persona += `\nAktuelle Zeit der Person: ${new Date().toLocaleString('de-DE', { timeZone: tz, dateStyle: 'full', timeStyle: 'short' })} (${tz}).`;
+  let flags = {}; try { flags = JSON.parse(job.flags || '{}') || {}; } catch { flags = {}; }
+  if (flags.noPc) prefs.access = 'none';
+  if (flags.by) persona += `\nDiese Nachricht schreibt ein Mitglied des Servers („${flags.by}“), nicht der Besitzer. Tresor-Einträge sind für Mitglieder gesperrt.`;
+  if (flags.channel) persona += `\nDu bist im Kanal „#${flags.channel.name}“ zusammen mit: ${(flags.channel.bots || []).join(', ')}. Leitung: ${flags.channel.lead}.${flags.channel.lead === flags.channel.me ? ' Du leitest den Kanal: antworte, fasse zusammen und schlag vor, wenn ein anderer Bot besser passt (die Person kann ihn mit @Name ansprechen).' : ' Antworte kurz zu deinem Fachgebiet.'}`;
+  const newPc = verAtLeast(device.app_version, '0.4.2');
+  const vault = (!flags.by && newPc && prefs.access !== 'none' && prefs.access !== 'read') ? await (await import('./desktopVault.js')).vaultNames(job.user_id, botId).catch(() => []) : [];
+  if (vault.length) persona += `\nTresor-Einträge, die du mit use_secret eintippen lassen kannst (du siehst nie den Inhalt, nenne ihn nie): ${vault.map((v) => `„${v.name}“${v.site ? ` (${v.site})` : ''}`).join(', ')}.`;
   if (prefs.access === 'none') persona += '\nDieser Bot hat keinen Zugriff auf den PC (keine Klicks, keine Bildschirmfotos).';
   if (prefs.access === 'read') persona += '\nDieser Bot darf am PC nur Bildschirmfotos machen, nicht klicken oder tippen.';
   if (prefs.folders?.length) persona += `\nArbeite am PC nur in diesen Ordnern: ${prefs.folders.join(', ')}.`;
@@ -394,6 +414,7 @@ async function runTurn(device, job) {
   }
   const srv = await import('./desktopServer.js');
   const sp = await srv.serverPrefs(job.user_id).catch(() => ({}));
+  const tools = [...TOOLS, ...(vault.length ? [USE_SECRET] : []), ...(newPc && sp.botBrowser && prefs.access !== 'none' && prefs.access !== 'read' ? [OPEN_URL] : [])];
   const toolsUsed = [];
   job.trace = [];
   let last = '';
@@ -404,7 +425,7 @@ async function runTurn(device, job) {
     const q = await get('SELECT status FROM desktop_queue WHERE id = ?', job.id);
     if (q?.status !== 'running') break;
     // Rangliste „agent“ (Modelle mit Werkzeugen zuerst), Fähigkeit „text“ – „agent“ hat kein Modell als Fähigkeit.
-    const out = await complete(job.task || 'agent', { messages, tools: TOOLS, maxTokens: job.task === 'agent-long' ? 2000 : 800 }, { cap: 'text', tries: 4 });
+    const out = await complete(job.task || 'agent', { messages, tools, maxTokens: job.task === 'agent-long' ? 2000 : 800 }, { cap: 'text', tries: 4 });
     const text = scrubAnswer(String(out?.text ?? out?.content ?? '').trim());
     const calls = out?.toolCalls ?? out?.tool_calls ?? [];
     srv.recordUsage(job.user_id, botId, srv.usageLabel(job.modelId), { usage: out?.usage, promptChars: JSON.stringify(messages).length, outChars: text.length + JSON.stringify(calls).length, userMsg: step === 0 ? 1 : 0, asstMsg: calls.length ? 0 : 1, ownKey: job.ownKey }).catch(() => {});
@@ -442,6 +463,32 @@ async function runTurn(device, job) {
       if (PC_TOOLS.has(name) && (prefs.access === 'none' || (prefs.access === 'read' && name !== 'screenshot'))) {
         toolsUsed.push(name);
         messages.push({ role: 'tool', tool_call_id: call.id || actionId(), content: JSON.stringify({ ok: false, error: prefs.access === 'none' ? 'Dieser Bot hat keinen PC-Zugriff.' : 'Dieser Bot darf nur lesen (Bildschirmfotos).' }) });
+        continue;
+      }
+      if (name === 'use_secret' || name === 'open_url') {
+        let result;
+        if (name === 'use_secret') {
+          const vlt = await import('./desktopVault.js');
+          const got = flags.by ? { ok: false, error: 'Tresor ist für Mitglieder gesperrt.' } : await vlt.vaultTake(job.user_id, botId, String(args.name ?? ''), args.field === 'login' ? 'login' : 'secret');
+          if (!got.ok) result = { ok: false, error: got.error };
+          else {
+            const dev = got.ask || prefs.access === 'ask' ? { ...device, permission: 'ask' } : device;
+            const r = await runAction(dev, { kind: 'type', text: got.value, secret: true, label: got.name }, t(`Tresor: ${got.name}`, `Vault: ${got.name}`));
+            const b = botId ? await get('SELECT name FROM apex_bots WHERE id = ?', botId) : null;
+            await vlt.vaultUsed(job.user_id, got.id, got.name, b?.name || 'ApeX', r.ok);
+            result = { ok: r.ok, error: r.ok ? undefined : (r.error || 'abgelehnt') }; // nie den Wert zurückgeben
+          }
+        } else {
+          let url = String(args.url ?? '').trim();
+          if (!/^https?:\/\//i.test(url)) url = `https://${url}`;
+          let okUrl = false; try { const x = new URL(url); okUrl = ['http:', 'https:'].includes(x.protocol) && url.length <= 2000; } catch { okUrl = false; }
+          result = okUrl
+            ? await runAction(prefs.access === 'ask' ? { ...device, permission: 'ask' } : device, { kind: 'open_url', url, browser: sp.browser || 'default', profile: sp.browserProfile || 'apex' }, text.slice(0, 200))
+            : { ok: false, error: 'ungültige Adresse' };
+          result = { ok: result.ok, error: result.error || undefined };
+        }
+        toolsUsed.push(name);
+        messages.push({ role: 'tool', tool_call_id: call.id || actionId(), content: JSON.stringify(result) });
         continue;
       }
       if (name === 'create_routine') {

@@ -178,3 +178,88 @@ test('Handy-Chat-App: letzte Nachricht je Bot, /app leitet auf die Startseite', 
   assert.equal(app.headers.get('location'), '/');
   live.ws.close();
 });
+
+test('Tresor, Mitglieder-Modus mit Rechten, Kanäle mit Leitung, Import, Browser-Einstellungen', async () => {
+  const srv = await startServer();
+  const owner = await signUp(srv, 'admin@example.com');
+  const pc = client(srv.BASE);
+  const login = await pc.json('/api/desktop/login', { email: 'admin@example.com', password: 'geheim1234', name: 'Mein PC' }, { origin: false });
+  const H = { Authorization: `Bearer ${login.data.token}` };
+  const deviceId = (await pc.json('/api/desktop/devices', undefined, { origin: false, headers: H })).data.devices[0].id;
+  const live = await connectWs(srv, login.data.token, { version: '0.4.2' });
+
+  // Tresor: nie im Klartext zurück
+  assert.equal((await owner.json('/api/desktop/vault', { name: 'Amazon', kind: 'login', login: 'leeam@example.com', site: 'amazon.de', secret: 'SuperGeheim123!' })).status, 200);
+  assert.equal((await owner.json('/api/desktop/vault', { name: 'amazon', secret: 'x' })).status, 400, 'Name doppelt');
+  let v = await owner.json('/api/desktop/vault');
+  assert.equal(v.data.entries.length, 1);
+  assert.equal(v.data.entries[0].hint, '••••3!');
+  assert.ok(!JSON.stringify(v.data).includes('SuperGeheim'));
+  { const pr = await owner.json(`/api/desktop/vault/${v.data.entries[0].id}`, { bots: [0], ask: true }, { method: 'PATCH' }); assert.equal(pr.status, 200, JSON.stringify(pr.data)); }
+  const exp = await fetch(`${srv.BASE}/api/desktop/export`, { headers: H });
+  assert.ok(!Buffer.from(await exp.arrayBuffer()).toString('latin1').includes('SuperGeheim'), 'Export ohne Geheimnisse');
+
+  // Browser-Einstellungen
+  let r = await owner.json('/api/desktop/server-prefs', { browser: 'edge', browserProfile: 'apex', botBrowser: true }, { method: 'PATCH' });
+  assert.equal(r.status, 200);
+  r = await owner.json('/api/desktop/server-prefs');
+  assert.equal(r.data.prefs.browser, 'edge');
+  assert.equal(r.data.prefs.botBrowser, true);
+
+  // Mitglied ohne eigenen PC: Rolle „Chat“ (Standard)
+  const inv = await owner.json('/api/desktop/members/invite', { days: 7 });
+  const mem = await signUp(srv, 'freund@example.com');
+  assert.equal((await mem.json('/api/desktop/members/join', { code: inv.data.code })).status, 200);
+  const ms = await mem.json('/api/desktop/memberships');
+  assert.equal(ms.data.servers[0].canChat, true);
+  const ownerId = ms.data.servers[0].ownerId;
+  const S = { 'X-Apex-Server': String(ownerId) };
+  assert.equal((await mem.json('/api/desktop/devices', undefined, { headers: S })).data.devices.length, 1);
+  assert.equal((await mem.json('/api/desktop/bots', undefined, { headers: S })).status, 200);
+  assert.equal((await mem.json('/api/desktop/vault', undefined, { headers: S })).status, 403, 'Tresor nur Besitzer');
+  assert.equal((await mem.json('/api/desktop/bots', { name: 'Fremd' }, { headers: S })).status, 403, 'Bots anlegen braucht Recht');
+  assert.equal((await mem.json('/api/desktop/server-prefs', { browser: 'chrome' }, { headers: S, method: 'PATCH' })).status, 403);
+  assert.equal((await mem.json('/api/desktop/routines', undefined, { headers: S })).status, 403);
+  r = await mem.json('/api/desktop/messages', { deviceId, text: 'Hallo vom Mitglied', botId: 0 }, { headers: S });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await client(srv.BASE).json('/api/desktop/bots', undefined, { headers: S })).status, 401);
+  // feinere Rechte: Rolle mit „bots“ + „routines“
+  await owner.json('/api/desktop/roles', { name: 'Helfer', perms: ['chat', 'bots', 'routines'] });
+  const roleId = (await owner.json('/api/desktop/roles')).data.roles[0].id;
+  const memberId = (await owner.json('/api/desktop/members')).data.members[0].id;
+  await owner.json(`/api/desktop/members/${memberId}`, { roleId }, { method: 'PATCH' });
+  assert.equal((await mem.json('/api/desktop/bots', { name: 'Vom Mitglied' }, { headers: S })).status, 200);
+  assert.equal((await mem.json('/api/desktop/routines', undefined, { headers: S })).status, 200);
+  assert.equal((await mem.json('/api/desktop/members', undefined, { headers: S })).status, 403);
+  // fremder Server
+  assert.equal((await mem.json('/api/desktop/bots', undefined, { headers: { 'X-Apex-Server': '99999' } })).status, 403);
+
+  // Kanal mit Leitung
+  const bots = (await owner.json('/api/desktop/bots')).data.bots;
+  const b2 = bots.find((b) => b.name === 'Vom Mitglied');
+  const ch = await owner.json('/api/desktop/channels', { name: 'Team', botIds: [0, b2.id], leadBotId: b2.id });
+  assert.equal(ch.status, 200);
+  const f = await owner.json('/api/desktop/folders');
+  assert.equal(f.data.channels[0].leadBotId, b2.id);
+  r = await owner.json(`/api/desktop/channels/${ch.data.id}/messages`, { deviceId, text: 'Wer hilft?' });
+  assert.deepEqual(r.data.targets, [b2.id], 'ohne @ antwortet die Leitung');
+  r = await owner.json(`/api/desktop/channels/${ch.data.id}/messages`, { deviceId, text: '@ApeX bitte du' });
+  assert.deepEqual(r.data.targets, [0]);
+  r = await owner.json(`/api/desktop/channels/${ch.data.id}/messages`, { deviceId, text: '@alle kurz melden' });
+  assert.equal(r.data.targets.length, 2);
+  await new Promise((res) => setTimeout(res, 400));
+  r = await owner.json(`/api/desktop/channels/${ch.data.id}/messages?deviceId=${deviceId}`);
+  assert.equal(r.data.messages.filter((m) => m.role === 'user' && m.text === '@alle kurz melden').length, 1, 'eigene Nachricht nur einmal');
+  assert.equal((await owner.json(`/api/desktop/channels/${ch.data.id}`, { leadBotId: 0 }, { method: 'PATCH' })).status, 200);
+  // Kanal-Threads verschmutzen den Hauptchat nicht
+  const main = await owner.json(`/api/desktop/state?deviceId=${deviceId}&botId=${b2.id}`);
+  assert.ok(!main.data.messages.some((m) => m.text === 'Wer hilft?'));
+
+  // Import aus anderem Werkzeug
+  r = await owner.json('/api/desktop/import/simple', { source: 'Hermes Agent', bots: [{ name: 'Hermes', instructions: 'Sei knapp.', memories: ['Mag Kaffee'], skills: [{ title: 'Mails sortieren', steps: '1. öffnen' }] }] });
+  assert.equal(r.data.preview.memories, 1);
+  r = await owner.json('/api/desktop/import/simple', { source: 'Hermes Agent', apply: true, bots: [{ name: 'Hermes', instructions: 'Sei knapp.', memories: ['Mag Kaffee'], skills: [{ title: 'Mails sortieren', steps: '1. öffnen' }] }] });
+  assert.equal(r.status, 200);
+  assert.ok((await owner.json('/api/desktop/bots')).data.bots.some((b) => b.name === 'Hermes'));
+  live.ws.close();
+});

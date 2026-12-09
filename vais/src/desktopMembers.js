@@ -111,10 +111,9 @@ export function registerDesktopMembers(desktop, { botAccess, limit }) {
     const out = [];
     for (const r of rows) {
       const role = await roleOf(Number(r.owner_id), r.role_id);
-      const devices = role.perms.includes('pc')
-        ? (await all('SELECT id, name FROM desktop_devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY id', r.owner_id)).map((d) => ({ id: Number(d.id), name: d.name }))
-        : [];
-      out.push({ ownerId: Number(r.owner_id), name: mask(r.email), role: role.name, perms: role.perms, devices });
+      const list = await all('SELECT id, name FROM desktop_devices WHERE user_id = ? AND revoked_at IS NULL ORDER BY id', r.owner_id);
+      const devices = role.perms.includes('pc') ? list.map((d) => ({ id: Number(d.id), name: d.name })) : [];
+      out.push({ ownerId: Number(r.owner_id), name: mask(r.email), role: role.name, perms: role.perms, devices, pcs: list.length, canChat: role.perms.includes('chat') && list.length > 0 });
     }
     res.json({ servers: out });
   }));
@@ -125,4 +124,40 @@ export function registerDesktopMembers(desktop, { botAccess, limit }) {
     await audit(owner, `member:${mask(req.user.email)} hat den Server verlassen`);
     res.json({ ok: true });
   }));
+}
+
+// ── Mitglied arbeitet im Server eines Besitzers (Kopfzeile „X-Apex-Server: <ownerId>“) ──
+// Welche Berechtigung braucht eine Anfrage? null = nur der Besitzer selbst.
+const RULES = [
+  [/^\/(vault|keys|export|import|pair|claim|phones|login|devices\/revoke|remote)(\/|$)/, () => null],
+  [/^\/(server-settings|server-prefs|roles|audit|storage|sites|models|market\/apps)(\/|$)/, (m) => (m === 'GET' ? 'chat' : 'settings')],
+  [/^\/members(\/|$)/, () => 'members'],
+  [/^\/credits(\/|$)/, (m) => (m === 'GET' ? 'chat' : 'credits')],
+  [/^\/routines(\/|$)/, () => 'routines'],
+  [/^\/(approvals|preview|queue)(\/|$)/, () => 'pc'],
+  [/^\/channels\/\d+\/messages$/, () => 'chat'],
+  [/^\/(folders|channels)(\/|$)/, (m) => (m === 'GET' ? 'chat' : 'bots')],
+  [/^\/bots\/\d+\/threads$/, () => 'chat'],
+  [/^\/threads\/\d+$/, () => 'chat'],
+  [/^\/bots(\/|$)/, (m) => (m === 'GET' ? 'chat' : 'bots')],
+  [/^\/(messages|state|bot-overview|devices|tasks|usage|market\/templates|news|media)(\/|$)/, () => 'chat'],
+];
+export function permFor(method, path) {
+  const p = String(path || '').replace(/\/+$/, '') || '/';
+  for (const [re, f] of RULES) if (re.test(p)) return f(String(method).toUpperCase());
+  return null;
+}
+// Liefert den Besitzer (als req.user) und die Rechte des Mitglieds – oder wirft 403.
+export async function actAsMember(req, ownerIdRaw) {
+  const ownerId = Number(ownerIdRaw);
+  if (!Number.isInteger(ownerId) || ownerId <= 0 || ownerId === Number(req.user.id)) return false;
+  if (/^\/(memberships|members\/(join|leave))$/.test(req.path)) return false; // eigene Mitgliedschaften
+  const on = await permsOn(ownerId, req.user.id);
+  if (!on) throw new HttpError(403, t('Du bist kein Mitglied dieses Servers.', 'You are not a member of this server.'));
+  const need = permFor(req.method, req.path);
+  if (!need || !on.perms.includes(need)) throw new HttpError(403, t('Dafür hat deine Rolle keine Berechtigung.', 'Your role does not allow this.'));
+  const owner = await get('SELECT id, email, created_at, role, test_mode, plan, plan_until, train_off FROM users WHERE id = ? AND (blocked IS NULL OR blocked = 0)', ownerId);
+  if (!owner) throw new HttpError(404, t('Server nicht gefunden.', 'Server not found.'));
+  req.actor = req.user; req.user = owner; req.asMember = true; req.memberPerms = on.perms; req.memberRole = on.role?.name || 'Mitglied';
+  return true;
 }

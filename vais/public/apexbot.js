@@ -154,6 +154,47 @@ async function refreshAll() {
 // ── Handy-Chat-App (sobald ein PC verbunden ist) ──
 let pcs = [];
 let hasPc = false;
+// Server: 0 = eigener; sonst Besitzer-ID eines Servers, in dem ich Mitglied bin (nur mit den Rechten meiner Rolle).
+let srvOwner = 0;
+let servers = [];
+let ownPcs = 0;
+function srvHdr() { return srvOwner ? { 'X-Apex-Server': String(srvOwner) } : {}; }
+async function pickServer() {
+  const own = (await apiGet('/api/desktop/devices', true)).devices || [];
+  ownPcs = own.length;
+  try { servers = ((await apiGet('/api/desktop/memberships', true)).servers || []).filter((x) => x.canChat); } catch { servers = []; }
+  let want = 0; try { want = Number(localStorage.getItem('abm.server')) || 0; } catch { /* privat */ }
+  if (want && !servers.some((x) => x.ownerId === want)) want = 0;
+  if (!want && !own.length && servers.length) want = servers[0].ownerId;
+  if (want !== srvOwner) { srvOwner = want; botId = 0; threadId = 0; channelId = null; lastLogSig = ''; loadBots(); }
+  if (!srvOwner) return own;
+  try { return (await apiGet('/api/desktop/devices')).devices || []; } catch { srvOwner = 0; return own; }
+}
+async function switchServer(ownerId) {
+  try { localStorage.setItem('abm.server', String(Number(ownerId) || 0)); } catch { /* privat */ }
+  await loadPcs(); await loadBots(); await loadThreads(); lastLogSig = ''; await loadChat(); applyMobileApp(); refreshMobile();
+}
+let channelId = null;
+let channelInfo = null;
+let channels = [];
+async function loadChannels() { try { channels = (await apiGet('/api/desktop/folders')).channels || []; } catch { channels = []; } return channels; }
+function paintChannelHead() {
+  const c = channelInfo; if (!c) return;
+  const lead = bots.find((x) => x.id === c.leadBotId);
+  const hn = $('#ab-hname'); if (hn) hn.textContent = `# ${c.name}`;
+  const ht = $('#ab-hthread'); if (ht) ht.textContent = t(`Leitung: ${lead ? (lead.main ? 'ApeX' : lead.name) : 'ApeX'}`, `Lead: ${lead ? (lead.main ? 'ApeX' : lead.name) : 'ApeX'}`);
+  const hf = $('#ab-hface'); if (hf) hf.innerHTML = '<span class="ab-hash">#</span>';
+  const text = $('#ab-text'); if (text) text.placeholder = t(`In #${c.name} schreiben – @Name oder @alle`, `Write in #${c.name} – @name or @all`);
+}
+function openChannel(id) {
+  openTab('chat', { scroll: false });
+  channelId = Number(id); channelInfo = channels.find((x) => x.id === channelId) || null;
+  lastLogSig = ''; lastMessages = [];
+  $('#ab-chat-box')?.classList.add('in-chat');
+  if (matchMedia('(max-width: 640px)').matches && !$('#ab-chat')?.hidden) document.body.classList.add('ab-chat-full');
+  paintChannelHead();
+  loadChat();
+}
 let pendingJoin = false;
 function applyMobileApp() {
   let setup = false;
@@ -178,11 +219,16 @@ function mobileCtx() {
     openRemote: () => { document.body.classList.add('abm-remote'); startRemote(); },
     setupMode: () => { applyMobileApp(); openTab('pair'); },
     leave: () => { location.hash = ''; },
+    servers: () => servers, server: () => srvOwner, ownPcs: () => ownPcs, switchServer,
+    channels: () => channels, loadChannels, openChannel,
+    createChannel: async (name, botIds, leadBotId) => { const r = await apiSend('POST', '/api/desktop/channels', { name, botIds, leadBotId }); await loadChannels(); return r; },
+    updateChannel: async (id, patch) => { await apiSend('PATCH', `/api/desktop/channels/${id}`, patch); await loadChannels(); },
+    deleteChannel: async (id) => { await apiSend('DELETE', `/api/desktop/channels/${id}`); await loadChannels(); },
   };
 }
 
 async function apiSend(method, url, body) {
-  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...srvHdr() }, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || t('Das hat nicht geklappt.', 'That did not work.'));
   return data;
@@ -233,6 +279,7 @@ async function loadThreads() {
 }
 
 function selectBot(id, thread) {
+  channelId = null; channelInfo = null;
   if (id !== botId) threadId = 0;
   if (thread !== undefined) threadId = thread;
   botId = id;
@@ -290,8 +337,8 @@ async function onDeleteBot() {
   } catch (err) { toastFn(err.message); }
 }
 
-async function apiGet(url) {
-  const res = await fetch(url);
+async function apiGet(url, own = false) {
+  const res = await fetch(url, { headers: own ? {} : srvHdr() });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || t('Das hat nicht geklappt.', 'That did not work.'));
   return data;
@@ -372,7 +419,7 @@ async function loadPcs() {
   const box = $('#ab-pcs');
   if (!box) return;
   try {
-    const { devices } = await apiGet('/api/desktop/devices');
+    const devices = await pickServer();
     pcs = devices;
     hasPc = devices.length > 0;
     try { localStorage.setItem('abm.hasPc', hasPc ? '1' : '0'); } catch { /* privat */ }
@@ -558,6 +605,15 @@ async function loadChat() {
       online.classList.toggle('on', !!dev.online);
       online.textContent = dev.online ? t('PC online', 'PC online') : t('PC offline', 'PC offline');
     }
+    if (channelId != null) {
+      const cid = channelId;
+      const st = await apiGet(`/api/desktop/channels/${cid}/messages?deviceId=${id}`);
+      if (cid !== channelId) return;
+      channelInfo = st.channel; working = st.working || [];
+      paintChannelHead();
+      paintLog(st.messages || []);
+      return;
+    }
     const state = await apiGet(`/api/desktop/state?deviceId=${id}&botId=${botId}&threadId=${threadId}`);
     if (Number(state.botId ?? 0) !== botId || Number(state.threadId ?? 0) !== threadId) return;
     const before = working.join();
@@ -619,8 +675,8 @@ function paintLog(messages) {
   if (!log) return;
   lastMessages = messages || [];
   paintCtx();
-  const busy = working.includes(botId);
-  const sig = JSON.stringify([botId, lastMessages.map((m) => m.id), busy, [...openSteps], LANG]);
+  const busy = channelId != null ? working.length > 0 : working.includes(botId);
+  const sig = JSON.stringify([channelId, botId, lastMessages.map((m) => m.id), busy, [...openSteps], LANG]);
   if (sig === lastLogSig) return;
   lastLogSig = sig;
   const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
@@ -638,7 +694,8 @@ function paintLog(messages) {
     if (m.kind === 'log' || m.role === 'system' || m.role === 'action') { steps.push(m); continue; }
     if (m.kind === 'approval') { rows.push('<li class="ab-msg action"><div class="ab-body"></div></li>'); texts.push(stepText(m.text)); continue; }
     if (lastUser) { rows.push(stepRow(String(m.id), lastUser.created, m.created, steps)); lastUser = null; steps = []; }
-    rows.push('<li class="ab-msg bot"><div class="ab-body"></div></li>'); texts.push(plain(m.text || m.content || ''));
+    if (channelId != null && m.botId != null) { const mb = bots.find((x) => x.id === m.botId); rows.push(`<li class="ab-msg bot ab-chmsg"><span class="ab-from">${faceSvg(botColor(mb), 18)}${esc(mb ? (mb.main ? 'ApeX' : mb.name) : '?')}</span><div class="ab-body"></div></li>`); } else rows.push('<li class="ab-msg bot"><div class="ab-body"></div></li>');
+    texts.push(plain(m.text || m.content || ''));
   }
   if (busy) {
     const cur = steps.length ? stepText(steps[steps.length - 1].text) : t('Liest deine Nachricht', 'Reading your message');
@@ -696,7 +753,7 @@ async function onPick(input, image) {
     if (!image && file.size > 200_000) throw new Error(t('Die Datei ist zu groß (höchstens 200 KB Text).', 'The file is too big (max. 200 KB of text).'));
     const content = image ? await shrinkImage(file) : await readAsText(file);
     const name = (file.name || (image ? t('Foto.jpg', 'Photo.jpg') : t('Datei', 'File'))).slice(0, 80);
-    await postFn(`/api/desktop/bots/${botId}/files`, { name, content, kind: 'file' });
+    await apiSend('POST', `/api/desktop/bots/${botId}/files`, { name, content, kind: 'file' });
     attached.push(name); paintAttach();
     toastFn(t(`„${name}“ hinzugefügt.`, `“${name}” added.`));
   } catch (err) { toastFn(err.message); }
@@ -756,22 +813,23 @@ async function onApprove(e) {
   const id = Number((ok || no)?.dataset.abOk || (ok || no)?.dataset.abNo);
   if (!id) return;
   try {
-    await postFn('/api/desktop/approvals', { deviceId: Number($('#ab-device').value), id, allow: !!ok });
+    await apiSend('POST', '/api/desktop/approvals', { deviceId: Number($('#ab-device').value), id, allow: !!ok });
     loadChat();
   } catch (err) { toastFn(err.message); }
 }
 
 async function onChat(e) {
   e.preventDefault();
-  if (working.includes(botId)) { queueAction('cancel'); return; }
+  if (channelId == null ? working.includes(botId) : working.length > 0) { queueAction('cancel'); return; }
   const raw = $('#ab-text').value.trim();
   if (!raw && !attached.length) return;
   const text = (attached.length ? attached.map((a) => t(`[Angehängt: ${a}]`, `[Attached: ${a}]`)).join(' ') + (raw ? '\n' : '') : '') + raw;
   const deviceId = Number($('#ab-device').value);
   try {
-    await postFn('/api/desktop/messages', { deviceId, text, botId, threadId });
+    if (channelId != null) await apiSend('POST', `/api/desktop/channels/${channelId}/messages`, { deviceId, text });
+    else await apiSend('POST', '/api/desktop/messages', { deviceId, text, botId, threadId });
     $('#ab-text').value = ''; $('#ab-text').style.height = ''; attached = []; paintAttach();
-    if (!working.includes(botId)) { working = [...working, botId]; paintBots(); }
+    if (channelId == null && !working.includes(botId)) { working = [...working, botId]; paintBots(); }
     lastLogSig = '';
     await loadChat();
   } catch (err) { toastFn(err.message); }
@@ -781,7 +839,7 @@ async function queueAction(action) {
   const deviceId = Number($('#ab-device').value);
   if (!deviceId) return;
   try {
-    await postFn('/api/desktop/queue', { deviceId, action });
+    await apiSend('POST', '/api/desktop/queue', { deviceId, action });
     toastFn(action === 'pause' ? t('Pause.', 'Paused.') : action === 'continue' ? t('Weiter.', 'Continued.') : t('Abgebrochen.', 'Cancelled.'));
     loadChat();
   } catch (err) { toastFn(err.message); }
@@ -810,10 +868,11 @@ function startPreview() {
   if (!img || !wrap) return;
   const tick = async () => {
     if ($('#apexbot')?.hidden) return;
+    if (srvOwner && !(servers.find((x) => x.ownerId === srvOwner)?.perms || []).includes('pc')) return;
     const id = $('#ab-device')?.value;
     if (!id) return;
     try {
-      const res = await fetch(`/api/desktop/preview?deviceId=${id}`, { cache: 'no-store' });
+      const res = await fetch(`/api/desktop/preview?deviceId=${id}`, { cache: 'no-store', headers: srvHdr() });
       if (!res.ok) { wrap.hidden = true; return; }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);

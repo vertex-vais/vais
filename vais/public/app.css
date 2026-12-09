@@ -2903,3 +2903,11 @@ body.abm-remote .ab-rclose { display: inline-flex; width: auto; }
   .ab-moremenu.open .ab-qbar .btn { width: auto; height: 38px; padding: 0 14px; }
 }
 .ab-moremenu.open { background: #26262a; }
+.abm-hash, .ab-hash { display: grid; place-items: center; border-radius: 50%; background: #2a2a2e; color: #c4b5fd; font-weight: 700; font-size: 1.3rem; }
+.ab-hash { width: 26px; height: 26px; font-size: .95rem; }
+.abm-wsw { display: flex; align-items: center; text-align: left; }
+.abm-sel { height: 46px; border-radius: 12px; border: 1px solid rgba(255,255,255,.09); background: #232327; color: #f2f2f5; padding: 0 .7rem; font-size: 16px; width: 100%; }
+.ab-chmsg .ab-from { display: inline-flex; align-items: center; gap: .35rem; font-size: .78rem; color: #9a9aa2; margin: 0 0 .25rem .2rem; }
+.ab-chmsg { flex-direction: column; align-items: flex-start; }
+.abm-wtxt b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.abm-wtxt { min-width: 0; }

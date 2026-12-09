@@ -32,6 +32,8 @@ await run(`CREATE TABLE IF NOT EXISTS apex_folders (
 await run(`CREATE TABLE IF NOT EXISTS apex_channels (
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, name TEXT NOT NULL, bot_ids TEXT NOT NULL DEFAULT '[]',
   created_at INTEGER NOT NULL, deleted_at INTEGER)`);
+try { await run('ALTER TABLE apex_channels ADD COLUMN lead_bot_id INTEGER'); } catch { /* gibt es schon */ }
+try { await run('ALTER TABLE apex_channels ADD COLUMN thread_map TEXT'); } catch { /* gibt es schon */ }
 await run(`CREATE TABLE IF NOT EXISTS apex_app_links (
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, app TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
   secret_enc TEXT, url TEXT, created_at INTEGER NOT NULL)`);
@@ -362,7 +364,7 @@ export function registerDesktopMore(desktop, h) {
     const c = await all('SELECT * FROM apex_channels WHERE user_id = ? AND deleted_at IS NULL ORDER BY id', u(req));
     res.json({
       folders: f.map((x) => ({ id: Number(x.id), name: x.name, items: JSON.parse(x.items || '[]'), collapsed: !!Number(x.collapsed) })),
-      channels: c.map((x) => ({ id: Number(x.id), name: x.name, botIds: JSON.parse(x.bot_ids || '[]'), created: Number(x.created_at) })),
+      channels: c.map((x) => { const ids = JSON.parse(x.bot_ids || '[]'); return { id: Number(x.id), name: x.name, botIds: ids, leadBotId: x.lead_bot_id != null && ids.includes(Number(x.lead_bot_id)) ? Number(x.lead_bot_id) : (ids[0] ?? 0), created: Number(x.created_at) }; }),
     });
   }));
   const items = (v) => (Array.isArray(v) ? v : []).map(String).filter((s) => /^(b|c):\d+$/.test(s)).slice(0, 200);
@@ -390,7 +392,22 @@ export function registerDesktopMore(desktop, h) {
     const name = clean(req.body?.name, 40); if (!name) throw new HttpError(400, t('Bitte gib einen Namen ein.', 'Please enter a name.'));
     const ids = [...new Set((req.body?.botIds || []).map(Number).filter((n) => Number.isInteger(n) && n >= 0))].slice(0, 10);
     if (!ids.length) throw new HttpError(400, t('Wähl mindestens einen Bot.', 'Pick at least one bot.'));
-    await run('INSERT INTO apex_channels (user_id, name, bot_ids, created_at) VALUES (?, ?, ?, ?)', u(req), name, JSON.stringify(ids), Date.now());
+    if (Number((await get('SELECT COUNT(*) n FROM apex_channels WHERE user_id = ? AND deleted_at IS NULL', u(req)))?.n ?? 0) >= 30) throw new HttpError(400, t('Höchstens 30 Kanäle.', 'At most 30 channels.'));
+    const lead = ids.includes(Number(req.body?.leadBotId)) ? Number(req.body.leadBotId) : ids[0];
+    const ins = await run('INSERT INTO apex_channels (user_id, name, bot_ids, lead_bot_id, created_at) VALUES (?, ?, ?, ?, ?)', u(req), name, JSON.stringify(ids), lead, Date.now());
+    res.json({ ok: true, id: Number(ins.lastInsertRowid) || null });
+  }));
+  desktop.patch('/channels/:id', botAccess, wrap(async (req, res) => {
+    const c = await get('SELECT * FROM apex_channels WHERE id = ? AND user_id = ? AND deleted_at IS NULL', Number(req.params.id), u(req));
+    if (!c) throw new HttpError(404, t('Kanal nicht gefunden.', 'Channel not found.'));
+    const name = req.body?.name !== undefined ? clean(req.body.name, 40) : c.name;
+    if (!name) throw new HttpError(400, t('Bitte gib einen Namen ein.', 'Please enter a name.'));
+    let ids = JSON.parse(c.bot_ids || '[]');
+    if (Array.isArray(req.body?.botIds)) ids = [...new Set(req.body.botIds.map(Number).filter((n) => Number.isInteger(n) && n >= 0))].slice(0, 10);
+    if (!ids.length) throw new HttpError(400, t('Wähl mindestens einen Bot.', 'Pick at least one bot.'));
+    const want = req.body?.leadBotId !== undefined ? Number(req.body.leadBotId) : Number(c.lead_bot_id);
+    const lead = ids.includes(want) ? want : ids[0];
+    await run('UPDATE apex_channels SET name = ?, bot_ids = ?, lead_bot_id = ? WHERE id = ?', name, JSON.stringify(ids), lead, c.id);
     res.json({ ok: true });
   }));
   desktop.delete('/channels/:id', botAccess, wrap(async (req, res) => { await run('UPDATE apex_channels SET deleted_at = ? WHERE id = ? AND user_id = ?', Date.now(), Number(req.params.id), u(req)); res.json({ ok: true }); }));
