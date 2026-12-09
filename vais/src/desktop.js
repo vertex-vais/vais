@@ -325,6 +325,11 @@ desktop.get('/update/:channel/:file', wrap(async (req, res) => {
     if (a?.browser_download_url) return res.redirect(302, a.browser_download_url);
     if (/\.yml$/.test(file)) break; // neueste passende Version hat keine Update-Datei → kein Update
   }
+  // GitHub-API nicht erreichbar (z. B. Ratenlimit von Render aus): Windows-Dateien der bekannten Version liefern,
+  // damit die automatische Aktualisierung trotzdem funktioniert. Linux/macOS bleiben ohne Update.
+  if (!Array.isArray(updCache.list) && channel === 'stable' && (file === 'latest.yml' || new RegExp(`^ApeX-Setup-${WIN_VERSION.replace(/\./g, '\\.')}\\.exe(\\.blockmap)?$`).test(file))) {
+    return res.redirect(302, `https://github.com/vertex-vais/vais/releases/download/${FALLBACK_WIN_RELEASE}/${file}`);
+  }
   throw new HttpError(404, t('Kein Update gefunden.', 'No update found.'));
 }));
 
