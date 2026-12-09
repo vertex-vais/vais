@@ -3,6 +3,13 @@ import { t } from './i18n.js';
 
 export const CHANGES = () => [
   {
+    id: 33, date: '2026-12-09',
+    items: [
+      ['#️⃣', t('Kanäle mit mehreren Bots', 'Channels with several bots'), t('Leg auf dem Handy über „…“ → „Neuer Kanal“ einen Chat mit mehreren Bots an. Die Leitung antwortet, mit @Name ein bestimmter Bot, mit @alle alle.', 'On your phone, use “…” → “New channel” to create one chat with several bots. The lead answers, @name picks one bot, @all asks everyone.')],
+      ['👥', t('Mitglieder mit eigenen Rechten', 'Members with their own rights'), t('Mitglieder ohne eigenen PC bekommen direkt die Chat-App des Servers – und dürfen nur, was ihre Rolle erlaubt.', 'Members without their own PC get the server’s chat app right away – and can only do what their role allows.')],
+    ],
+  },
+  {
     id: 32, date: '2026-12-09',
     items: [
       ['📱', t('ApeX Bot als Handy-App', 'ApeX Bot as a phone app'), t('Sobald ein PC verbunden ist, zeigt die Website auf dem Handy nur noch die Chat-App: Bot-Liste mit Suche, Seitenleiste und „…“-Menü. Die Einrichtung bleibt über „Computer“ erreichbar.', 'As soon as a PC is connected, the website on your phone shows only the chat app: bot list with search, sidebar and “…” menu. Setup stays available under “Computers”.')],

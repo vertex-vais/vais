@@ -72,6 +72,7 @@ export const SERVER_DEFAULTS = {
   replyStyle: 'natural', timezone: 'auto', threadsMax: 'auto', threadsPerBot: 4, botsMax: 30, creditsAskAbove: 50,
   memPerBot: 256, memCheckEvery: 20, learnSkills: 'auto', learnBrowse: false, remoteWho: 'me', remoteAsk: true,
   defaultFallbacks: [], defaultAccess: 'full',
+  browser: 'default', browserProfile: 'apex', botBrowser: false,
 };
 const SERVER_RULES = {
   replyStyle: (v) => ['natural', 'classic'].includes(v), timezone: (v) => v === 'auto' || /^[A-Za-z_]+\/[A-Za-z_\-/]+$/.test(v) || v === 'UTC',
@@ -79,6 +80,7 @@ const SERVER_RULES = {
   botsMax: (v) => Number.isInteger(v) && v >= 1 && v <= 30, creditsAskAbove: (v) => Number.isInteger(v) && v >= 0 && v <= 100000,
   memPerBot: (v) => Number.isInteger(v) && v >= 0 && v <= 1000, memCheckEvery: (v) => Number.isInteger(v) && v >= 0 && v <= 200,
   learnSkills: (v) => ['auto', 'ask', 'off'].includes(v), learnBrowse: (v) => typeof v === 'boolean', remoteWho: (v) => ['all', 'admins', 'me', 'nobody'].includes(v),
+  browser: (v) => ['default', 'edge', 'chrome', 'firefox', 'brave', 'opera', 'vivaldi'].includes(v), browserProfile: (v) => ['apex', 'own'].includes(v), botBrowser: (v) => typeof v === 'boolean',
   remoteAsk: (v) => typeof v === 'boolean', defaultAccess: (v) => ['full', 'ask', 'read', 'none'].includes(v),
   defaultFallbacks: (v) => Array.isArray(v) && v.length <= 5 && v.every((x) => /^(apex(:\w+)?|own:\d+(:[\w.\-/:]{1,120})?|local:\w+:[\w.\-/:@]{1,160})$/.test(String(x))),
 };
