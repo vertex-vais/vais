@@ -2894,3 +2894,12 @@ body.abm-remote .ab-rclose { display: inline-flex; width: auto; }
   .ab-cmd { flex-direction: column; align-items: stretch; }
   .ab-cmd .btn { width: 100%; }
 }
+@media (max-width: 640px) {
+  .ab-pcs li { flex-wrap: wrap; }
+  .ab-pcs li .btn { width: auto; height: 36px; padding: 0 14px; margin-left: auto; }
+  .ab-moremenu.open .ab-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .ab-moremenu.open .ab-toolbar .ab-chat-title { flex: 1 0 100%; }
+  .ab-moremenu.open .ab-toolbar select { flex: 1 1 0; min-width: 0; width: auto; height: 40px; }
+  .ab-moremenu.open .ab-qbar .btn { width: auto; height: 38px; padding: 0 14px; }
+}
+.ab-moremenu.open { background: #26262a; }

@@ -38,7 +38,7 @@ export function applyApexBotAccess(ok) {
 export function showApexBot() {
   let code = '';
   try { code = sessionStorage.getItem('apexJoin') || ''; sessionStorage.removeItem('apexJoin'); } catch { /* privat */ }
-  if (code) { const i = $('#ab-join-code'); if (i) i.value = code; setTimeout(() => (document.body.classList.contains('ab-mapp') ? openMobileSheet('members') : openTab('join')), 600); } else openTab('info', { scroll: false });
+  if (code) { const i = $('#ab-join-code'); if (i) i.value = code; pendingJoin = true; } else openTab('info', { scroll: false });
   applyMobileApp();
   refreshAll();
   loadServers();
@@ -147,12 +147,14 @@ async function refreshAll() {
   await loadChat();
   applyMobileApp();
   refreshMobile();
+  if (pendingJoin) { pendingJoin = false; if (document.body.classList.contains('ab-mapp')) openMobileSheet('members'); else openTab('join'); }
   startPoll();
 }
 
 // ── Handy-Chat-App (sobald ein PC verbunden ist) ──
 let pcs = [];
 let hasPc = false;
+let pendingJoin = false;
 function applyMobileApp() {
   let setup = false;
   try { setup = sessionStorage.getItem('abmSetup') === '1'; } catch { /* privat */ }
